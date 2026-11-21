@@ -231,7 +231,7 @@ def main():
             resolve({
               badge: doc.getElementById("status-badge").textContent,
               dir: doc.getElementById("custom-dir").textContent,
-              skills: doc.querySelectorAll("#skills-list li").length,
+              skills: doc.querySelectorAll("#skills-list > li").length,
               history: doc.querySelectorAll("#history-list li").length,
               spaces: doc.querySelectorAll("#spaces-list li").length,
               remote: browser.isRemoteBrowser,
@@ -242,6 +242,39 @@ def main():
         """)
         check("about:skein shows status, folder, skills, history, spaces", page["badge"] == "Applied" and page["dir"] == CUSTOM and page["skills"] >= 1 and page["history"] >= 2 and page["spaces"] == 1, str(page))
         shot(b, "04-about-skein")
+
+        # ---------------------------------------------------- skill manager
+        before = json.load(open(os.path.join(CUSTOM, "skein.json")))["enabled"]
+        skill("broken", ["css"], chrome_css="#urlbar { display: none !important; }\n")
+        enable(*before, "broken")
+        st = status(b, "rejected")
+        mgr = b.chrome_async("""
+          const [resolve] = arguments;
+          const doc = gBrowser.selectedBrowser.contentDocument;
+          const row = () => [...doc.querySelectorAll("#skills-list > li")].find(li => li.querySelector(".skill-name")?.textContent.startsWith("broken"));
+          const wait = (pred, then) => (pred() ? then() : setTimeout(() => wait(pred, then), 100));
+          wait(() => row()?.querySelector(".issues li.error"), () => {
+            const li = row();
+            li.querySelector("summary").click();
+            const out = {
+              state: li.querySelector(".skill-state").textContent,
+              error: li.querySelector(".issues li.error").textContent,
+              files: [...li.querySelectorAll(".files code")].map(c => c.textContent),
+              switchOn: li.querySelector(".switch").checked,
+              open: li.querySelector("details").open,
+              count: doc.getElementById("skills-count").textContent,
+            };
+            const remove = li.querySelector("button.danger");
+            remove.click();
+            out.confirm = remove.textContent;
+            remove.click();
+            wait(() => !row(), () => resolve(out));
+          });
+        """)
+        st = status(b, "ok")
+        trashed = [d for d in os.listdir(os.path.join(CUSTOM, ".trash")) if d.startswith("broken-")] if os.path.isdir(os.path.join(CUSTOM, ".trash")) else []
+        check("skill manager: a rejected skill shows its error, files and switch", mgr["state"] == "Error" and "security UI" in mgr["error"] and "chrome.css" in mgr["files"] and mgr["switchOn"] and mgr["open"], str(mgr))
+        check("skill manager: Remove asks once more, then moves the skill to .trash and the look recovers", mgr["confirm"] == "Click again to remove" and trashed and not os.path.exists(os.path.join(CUSTOM, "skills", "broken")) and st and st["state"] == "ok" and "broken" not in json.load(open(os.path.join(CUSTOM, "skein.json")))["enabled"], f"{trashed} {st}")
         b.chrome("gBrowser.removeTab(gBrowser.selectedTab)")
 
         # ------------------------------------------------------------ spaces

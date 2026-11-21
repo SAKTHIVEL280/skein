@@ -56,23 +56,111 @@ function renderStatus() {
   $("agent-command").textContent = `cd "${SkeinCustomization.dir}" && claude`;
 }
 
+const openSkills = new Set();
+
+function formatSize(n) {
+  return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function reveal(path) {
+  const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  file.reveal();
+}
+
+function skillState(skill) {
+  if (skill.errors.length) {
+    return ["rejected", "Error"];
+  }
+  if (skill.enabled) {
+    return ["ok", "On"];
+  }
+  if (skill.wanted) {
+    return ["safe-mode", "Waiting"];
+  }
+  return ["off", "Off"];
+}
+
 async function renderSkills() {
   const skills = await SkeinCustomization.listSkills();
   $("skills-empty").hidden = !!skills.length;
+  $("skills-count").textContent = skills.length ? `${skills.filter(s => s.enabled).length} of ${skills.length} on` : "";
   $("skills-list").replaceChildren(
     ...skills.map(skill => {
-      const checkbox = el("input", {
+      const [state, stateText] = skillState(skill);
+      const toggle = el("input", {
         type: "checkbox",
-        checked: skill.enabled,
-        id: `skill-${skill.id}`,
-        onchange: () => SkeinCustomization.setSkillEnabled(skill.id, checkbox.checked),
+        class: "switch",
+        role: "switch",
+        checked: skill.wanted,
+        title: skill.wanted ? "Turn off" : "Turn on",
+        ariaLabel: `${skill.name} enabled`,
+        onchange: () => SkeinCustomization.setSkillEnabled(skill.id, toggle.checked),
       });
-      return el(
-        "li",
-        {},
-        checkbox,
-        el("label", { class: "grow", htmlFor: `skill-${skill.id}` }, skill.name, el("span", { class: "sub" }, [skill.description, skill.touches.length ? `Touches: ${skill.touches.join(", ")}` : ""].filter(Boolean).join(" · ")))
+      const issues = [...skill.errors.map(i => ["error", i]), ...skill.warnings.map(i => ["warning", i])];
+      const details = el(
+        "details",
+        {
+          class: "skill-details",
+          open: openSkills.has(skill.id),
+          ontoggle: () => (details.open ? openSkills.add(skill.id) : openSkills.delete(skill.id)),
+        },
+        el(
+          "summary",
+          {},
+          el(
+            "span",
+            { class: "skill-head" },
+            el("span", { class: "skill-name" }, skill.name, skill.version ? el("span", { class: "skill-version" }, skill.version) : ""),
+            el("span", { class: "sub" }, skill.description || skill.id)
+          ),
+          issues.length ? el("span", { class: "badge" }, `${issues.length} ${issues.length === 1 ? "issue" : "issues"}`) : "",
+          el("span", { class: "badge skill-state" }, stateText)
+        ),
+        el(
+          "div",
+          { class: "skill-body" },
+          skill.touches.length ? el("div", { class: "chips" }, ...skill.touches.map(t => el("span", { class: "chip" }, t))) : "",
+          issues.length
+            ? el(
+                "ul",
+                { class: "issues" },
+                ...issues.map(([kind, i]) => el("li", { class: kind }, el("code", {}, (i.file.slice(`skills/${skill.id}/`.length) || skill.id) + (i.line ? `:${i.line}` : "")), " ", i.message))
+              )
+            : "",
+          el(
+            "ul",
+            { class: "files" },
+            ...skill.files.map(f => el("li", {}, el("code", {}, f.rel), el("span", { class: "sub" }, formatSize(f.size))))
+          ),
+          el(
+            "div",
+            { class: "row" },
+            el("button", { onclick: () => reveal(skill.path) }, "Open folder"),
+            el("button", { onclick: () => copy(skill.path) }, "Copy path"),
+            el("span", { class: "grow" }),
+            el("button", {
+              class: "danger",
+              onclick: async event => {
+                const b = event.currentTarget;
+                if (b.dataset.confirm !== "1") {
+                  b.dataset.confirm = "1";
+                  b.textContent = "Click again to remove";
+                  setTimeout(() => {
+                    b.dataset.confirm = "";
+                    b.textContent = "Remove";
+                  }, 3000);
+                  return;
+                }
+                openSkills.delete(skill.id);
+                await SkeinCustomization.removeSkill(skill.id);
+              },
+            }, "Remove")
+          )
+        )
       );
+      details.querySelector(".skill-state").dataset.state = state;
+      return el("li", { class: "skill" }, toggle, details);
     })
   );
 }

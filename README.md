@@ -33,6 +33,9 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   permission prompts, download prompts or dialogs. After applying, a runtime
   integrity check inspects the live window and automatically undoes anything
   that slipped through.
+- **Skill manager.** `about:skein` lists every skill with an on/off switch,
+  its version, what it touches, its files, and any problem the validator found
+  (file and line). Remove moves a skill to `.trash/`; nothing is deleted.
 - **Snapshots and rollback.** Every applied change is snapshotted. `about:skein`
   shows the diff and restores any earlier state. Safe mode starts with all
   skills off.

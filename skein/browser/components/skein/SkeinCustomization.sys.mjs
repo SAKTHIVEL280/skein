@@ -1203,15 +1203,54 @@ export const SkeinCustomization = {
       try {
         manifest = JSON.parse(await IOUtils.readUTF8(PathUtils.join(path, "skill.json")));
       } catch (e) {}
+      const files = [];
+      await this._walk(path, `skills/${id}`, 1, files);
+      const prefix = `skills/${id}/`;
+      const mine = list => (list || []).filter(i => typeof i?.file === "string" && i.file.startsWith(prefix));
       out.push({
         id,
+        path,
         name: typeof manifest?.name === "string" ? manifest.name : id,
         description: typeof manifest?.description === "string" ? manifest.description : "",
+        version: typeof manifest?.version === "string" ? manifest.version : "",
         touches: Array.isArray(manifest?.touches) ? manifest.touches.filter(t => typeof t === "string") : [],
         enabled: this.status.enabled?.includes(id) || false,
+        wanted: (await this._wantedSkills()).includes(id),
+        files: files.map(f => ({ rel: f.rel.slice(prefix.length), size: f.size })).sort((x, y) => (x.rel < y.rel ? -1 : 1)),
+        errors: mine(this.status.errors),
+        warnings: mine(this.status.warnings).filter(w => w.code !== "skill-disabled"),
       });
     }
     return out;
+  },
+
+  async _wantedSkills() {
+    try {
+      const root = JSON.parse(await IOUtils.readUTF8(PathUtils.join(this.dir, "skein.json")));
+      return Array.isArray(root.enabled) ? root.enabled.filter(x => typeof x === "string") : [];
+    } catch (e) {
+      return [];
+    }
+  },
+
+  /** Remove a skill: disable it and move its folder to .trash/ (never
+   * deleted, and the last applied state stays in the snapshots). */
+  async removeSkill(id) {
+    if (typeof id !== "string" || !id || id.startsWith(".") || /[\\/\0]/.test(id)) {
+      throw new Error("Invalid skill id");
+    }
+    const from = PathUtils.join(this.dir, "skills", id);
+    if (!(await IOUtils.exists(from))) {
+      return null;
+    }
+    const trash = PathUtils.join(this.dir, ".trash");
+    await IOUtils.makeDirectory(trash, { ignoreExisting: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const to = PathUtils.join(trash, `${id}-${stamp}`);
+    await this.setSkillEnabled(id, false);
+    await IOUtils.move(from, to);
+    await this.reload("remove-skill");
+    return to;
   },
 
   /** Enable or disable one skill globally by editing skein.json. */
