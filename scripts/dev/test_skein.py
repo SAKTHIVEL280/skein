@@ -141,8 +141,8 @@ def main():
         check("customization folder created outside the profile", os.path.isfile(os.path.join(CUSTOM, "skein.json")) and os.path.isfile(os.path.join(CUSTOM, "SKILL.md")))
         check("initial status is 'empty'", st and st["state"] == "empty", str(st))
         check("SKILL.md lists tokens and rules", "--skein-chrome-bg" in open(os.path.join(CUSTOM, "SKILL.md")).read())
-        prefs = b.chrome("return [Services.prefs.getBoolPref('datareporting.healthreport.uploadEnabled'), Services.prefs.getBoolPref('toolkit.telemetry.unified'), Services.prefs.getBoolPref('app.shield.optoutstudies.enabled'), Services.prefs.getBoolPref('browser.newtabpage.activity-stream.showSponsored'), Services.prefs.getBoolPref('dom.security.https_only_mode'), Services.prefs.getBoolPref('sidebar.verticalTabs')]")
-        check("privacy defaults: telemetry/studies/sponsored off, HTTPS-only on, vertical tabs on", prefs == [False, False, False, False, True, True], str(prefs))
+        prefs = b.chrome("return [Services.prefs.getBoolPref('datareporting.healthreport.uploadEnabled'), Services.prefs.getBoolPref('toolkit.telemetry.unified'), Services.prefs.getBoolPref('app.shield.optoutstudies.enabled'), Services.prefs.getBoolPref('browser.newtabpage.activity-stream.showSponsored'), Services.prefs.getBoolPref('dom.security.https_first'), Services.prefs.getBoolPref('sidebar.verticalTabs')]")
+        check("privacy defaults: telemetry/studies/sponsored off, HTTPS-First on, vertical tabs on", prefs == [False, False, False, False, True, True], str(prefs))
         stock_bg = navbar_bg(b)
         shot(b, "01-stock")
 
@@ -556,6 +556,49 @@ def main():
         check("compact: a menu opened from the sidebar keeps it out until the menu closes", h["popup"] and h["held"] and h["released"], str(h))
         check("top bar spans the page card, under the sidebar, with the bookmarks bar after it", h["barOnCard"] and h["barUnderSidebar"] and h["barBeforeToolbox"], str(h))
         check("motion: skein.ui.motion = off turns every Skein animation off", h["motionOff"], str(h))
+
+        # ------------------------------------------------ keyboard shortcuts
+        h = b.chrome("""
+          return new Promise(resolve => {
+            const out = {};
+            const key = (code, k, opts = {}) => window.dispatchEvent(new KeyboardEvent("keydown", { code, key: k, ctrlKey: true, altKey: true, bubbles: true, cancelable: true, ...opts }));
+            document.querySelector(".skein-shortcuts-button").doCommand();
+            const sheet = document.getElementById("skein-shortcuts");
+            out.opened = !sheet.hidden && document.querySelector(".skein-shortcuts-button").hasAttribute("checked");
+            out.sections = [...sheet.querySelectorAll("h2")].map(h => h.textContent);
+            out.rows = sheet.querySelectorAll(".skein-sc-row").length;
+            out.focusInside = sheet.contains(document.activeElement);
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            out.escClosed = sheet.hidden;
+            key("KeyK", "k");
+            out.keyOpened = !sheet.hidden;
+            key("KeyK", "k");
+            out.keyClosed = sheet.hidden;
+            const altGr = new KeyboardEvent("keydown", { code: "KeyC", key: "ć", ctrlKey: true, altKey: true, modifierAltGraph: true, bubbles: true, cancelable: true });
+            const compactBefore = Services.prefs.getBoolPref("skein.focus.compact", false);
+            window.dispatchEvent(altGr);
+            out.altGrIgnored = Services.prefs.getBoolPref("skein.focus.compact", false) === compactBefore;
+            resolve(out);
+          });
+        """)
+        check("shortcuts: the footer button opens the sheet with Browsing, Spaces and Skein; Esc and Ctrl+Alt+K close it", h["opened"] and h["sections"][:3] == ["Browsing", "Spaces", "Skein"] and h["rows"] >= 18 and h["focusInside"] and h["escClosed"] and h["keyOpened"] and h["keyClosed"], str(h))
+        check("shortcuts: AltGr (Ctrl+Alt on Windows) still types characters instead of firing Skein shortcuts", h["altGrIgnored"], str(h))
+        before = json.load(open(os.path.join(CUSTOM, "skein.json")))["enabled"]
+        skill("keys", ["keybindings"], keybindings_json=json.dumps({"bindings": [{"command": "skein:new-space", "key": "k", "modifiers": ["accel", "alt"]}]}))
+        enable("keys")
+        status(b, "ok")
+        h = b.chrome("""
+          const sheet = document.getElementById("skein-shortcuts");
+          window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
+          const stolen = !sheet.hidden;
+          window.SkeinShortcuts.toggle(true);
+          const listed = [...sheet.querySelectorAll("h2")].some(h => h.textContent === "From your skills") && sheet.textContent.includes("New space");
+          window.SkeinShortcuts.toggle(false);
+          return { stolen, listed };
+        """)
+        check("shortcuts: a skill's own binding for the same keys wins, and the sheet lists skill shortcuts", not h["stolen"] and h["listed"], str(h))
+        enable(*before)
+        status(b)
 
         # ------------------------------------------------- drag-hover switch
         h = b.chrome(SP + """

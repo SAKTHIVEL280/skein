@@ -809,6 +809,8 @@ export const SkeinCustomization = {
           key.setAttribute("modifiers", binding.modifiers.join(","));
         }
         const command = binding.command;
+        key.setAttribute("skein-command", command);
+        key.setAttribute("skein-key", binding.key);
         key.addEventListener("command", () => this.runCommand(win, command));
         keyset.appendChild(key);
       }

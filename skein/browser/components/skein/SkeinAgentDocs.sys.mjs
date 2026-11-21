@@ -181,6 +181,25 @@ Commands: ${[...ALLOWED_COMMANDS].map(c => `\`${c}\``).join(", ")}.
 Modifiers: accel (Ctrl, or Cmd on macOS), shift, alt, control, meta. A binding
 needs at least one modifier other than shift, unless the key is F1-F24.
 
+## Layouts: keep every one of them working
+
+The user can switch layouts at any time, so a skill must look right in all of
+them, not only the one on screen now:
+
+- Vertical tabs (the default): the sidebar holds the toolbar, the space name,
+  Essentials, tabs and, at the bottom, the footer: Home, Notes, Keyboard
+  shortcuts on the left, the space switcher in the middle, + on the right.
+- Horizontal tabs (\`sidebar.verticalTabs\` false): the same footer group
+  moves into the toolbar, in the same order.
+- Sidebar on the right (\`layout.json\` tabs.side "right"), compact mode
+  (Ctrl+Alt+C) and a hidden sidebar (Ctrl+Alt+B) mirror or slide the same
+  pieces; nothing moves to a new place.
+
+Rules: style these pieces, never hide or reposition them (\`#skein-spaces-widget\`,
+\`.skein-footer-tools\`, \`#skein-space-header\`, \`#urlbar\`). Use the tokens
+for color, not fixed positions or sizes. Tell the user which layout you
+checked if they ask for something that only makes sense in one.
+
 ## Home page widgets: widgets.json
 
 Each space has a Home page (the Home button in the sidebar footer, or what a

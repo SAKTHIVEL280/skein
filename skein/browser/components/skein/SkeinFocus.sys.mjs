@@ -24,6 +24,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SkeinNotes: "moz-src:///browser/components/skein/SkeinNotes.sys.mjs",
   SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
+  SkeinCustomization: "moz-src:///browser/components/skein/SkeinCustomization.sys.mjs",
+  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
 });
 
 const PREF_COMPACT = "skein.focus.compact";
@@ -81,6 +83,7 @@ export const SkeinFocus = {
     this._initMedia(win);
     this._initNotes(win);
     this._holdSidebar(win);
+    this._initShortcuts(win);
     this._initMotion(win);
     if (!Services.prefs.getBoolPref("skein.focus.toolbarOrder", false)) {
       Services.prefs.setBoolPref("skein.focus.toolbarOrder", true);
@@ -866,9 +869,30 @@ export const SkeinFocus = {
       e.stopPropagation();
       return;
     }
+    if (e.key === "Escape" && win.SkeinShortcuts?.isOpen()) {
+      win.SkeinShortcuts.toggle(false);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const accel = e.ctrlKey || e.metaKey;
-    if (accel && e.altKey && !e.shiftKey) {
-      if (e.code === "KeyC") {
+    // AltGr arrives as Ctrl+Alt on Windows; it types characters (c-acute,
+    // n-acute...) and must reach the page.
+    if (accel && e.altKey && !e.shiftKey && !e.getModifierState("AltGraph")) {
+      // A skill's own binding for the same keys wins.
+      if (this._skillOwnsKey(win, e)) {
+        return;
+      }
+      const digit = /^Digit([1-9])$/.exec(e.code);
+      if (digit) {
+        lazy.SkeinCustomization.runCommand(win, `skein:space-${digit[1]}`);
+      } else if (e.code === "BracketRight") {
+        lazy.SkeinCustomization.runCommand(win, "skein:next-space");
+      } else if (e.code === "BracketLeft") {
+        lazy.SkeinCustomization.runCommand(win, "skein:previous-space");
+      } else if (e.code === "KeyK") {
+        win.SkeinShortcuts?.toggle();
+      } else if (e.code === "KeyC") {
         togglePref(PREF_COMPACT);
       } else if (e.code === "KeyB") {
         togglePref(PREF_HIDE_SIDEBAR);
@@ -884,6 +908,178 @@ export const SkeinFocus = {
     }
     e.preventDefault();
     e.stopPropagation();
+  },
+
+  _skillOwnsKey(win, e) {
+    const keys = win.document.getElementById("skein-keyset")?.children || [];
+    for (const key of keys) {
+      const mods = new Set((key.getAttribute("modifiers") || "").split(","));
+      if (!mods.has("accel") || !mods.has("alt") || mods.has("shift") !== e.shiftKey) {
+        continue;
+      }
+      if ((key.getAttribute("skein-key") || "").toLowerCase() === e.key.toLowerCase()) {
+        return true;
+      }
+    }
+    return false;
+  },
+
+  /**
+   * The keyboard shortcuts sheet (Ctrl+Alt+K, or the keyboard button in the
+   * sidebar footer): every Skein shortcut, the everyday Firefox ones, and
+   * whatever the user's skills bind. Built fresh each time it opens.
+   */
+  _initShortcuts(win) {
+    const doc = win.document;
+    const mac = lazy.AppConstants.platform === "macosx";
+    const NAMES = mac
+      ? { accel: "⌘", alt: "⌥", shift: "⇧", control: "⌃", meta: "⌘" }
+      : { accel: "Ctrl", alt: "Alt", shift: "Shift", control: "Ctrl", meta: "Super" };
+    const COMMANDS = {
+      "skein:next-space": "Next space",
+      "skein:previous-space": "Previous space",
+      "skein:new-space": "New space",
+      "skein:toggle-vertical-tabs": "Vertical or horizontal tabs",
+      "skein:toggle-sidebar": "Show or hide the sidebar panel",
+      "skein:open-settings": "Skein settings",
+      "skein:rollback": "Undo the last look change",
+    };
+    const html = (tag, cls, text) => {
+      const node = doc.createElementNS("http://www.w3.org/1999/xhtml", tag);
+      if (cls) {
+        node.className = cls;
+      }
+      if (text) {
+        node.textContent = text;
+      }
+      return node;
+    };
+    const keys = combo => {
+      const box = html("span", "skein-sc-keys");
+      combo.forEach((k, i) => {
+        if (k === "Click" || k.includes(" ")) {
+          box.append(html("span", "skein-sc-join", k === "Click" ? "click" : k));
+        } else {
+          box.append(html("kbd", "", NAMES[k] || k));
+        }
+        if (mac && i < combo.length - 1) {
+          box.lastChild.classList.add("skein-sc-tight");
+        }
+      });
+      return box;
+    };
+    const sections = () => {
+      const glance = Services.prefs.getBoolPref("skein.glance.altClick", true);
+      const notes = Services.prefs.getBoolPref(PREF_NOTES, true);
+      const out = [
+        [
+          "Browsing",
+          [
+            ["Search or open a site", ["accel", "T"]],
+            ["Address bar", ["accel", "L"]],
+            ["Close tab", ["accel", "W"]],
+            ["Reopen closed tab", ["accel", "shift", "T"]],
+            ["Recent tabs", ["accel", "Tab"]],
+            ["Back", mac ? ["accel", "["] : ["alt", "←"]],
+            ["Forward", mac ? ["accel", "]"] : ["alt", "→"]],
+            ["Find in page", ["accel", "F"]],
+            ["Reload", ["accel", "R"]],
+          ],
+        ],
+        [
+          "Spaces",
+          [
+            ["Go to space 1 to 9", ["accel", "alt", "1–9"]],
+            ["Next space", ["accel", "alt", "]"]],
+            ["Previous space", ["accel", "alt", "["]],
+            ["Move a tab to a space", ["Drag it onto the space"]],
+          ],
+        ],
+        [
+          "Skein",
+          [
+            ["Compact mode", ["accel", "alt", "C"]],
+            ["Hide the sidebar", ["accel", "alt", "B"]],
+            ["Split view", ["accel", "alt", "V"]],
+            notes && ["Notes and tasks", ["accel", "alt", "N"]],
+            glance && ["Preview a link (Glance)", ["alt", "Click"]],
+            ["Keyboard shortcuts", ["accel", "alt", "K"]],
+          ].filter(Boolean),
+        ],
+      ];
+      const custom = [...(doc.getElementById("skein-keyset")?.children || [])].map(key => {
+        const command = key.getAttribute("skein-command") || "";
+        const space = /^skein:space-([1-9])$/.exec(command);
+        const label = space ? `Go to space ${space[1]}` : COMMANDS[command] || command;
+        const mods = (key.getAttribute("modifiers") || "").split(",").filter(Boolean);
+        const k = key.getAttribute("skein-key") || "";
+        return [label, [...mods, k.length === 1 ? k.toUpperCase() : k]];
+      });
+      if (custom.length) {
+        out.push(["From your skills", custom]);
+      }
+      return out;
+    };
+
+    const overlay = html("div");
+    overlay.id = "skein-shortcuts";
+    overlay.hidden = true;
+    const sheet = html("div", "skein-sc-sheet");
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    sheet.setAttribute("aria-labelledby", "skein-sc-title");
+    const head = html("div", "skein-sc-head");
+    const title = html("h1", "", "Keyboard shortcuts");
+    title.id = "skein-sc-title";
+    const close = html("button", "skein-sc-close");
+    close.setAttribute("aria-label", "Close");
+    close.title = "Close (Esc)";
+    head.append(title, close);
+    const body = html("div", "skein-sc-body");
+    sheet.append(head, body);
+    overlay.append(sheet);
+    doc.body.append(overlay);
+
+    let returnFocus = null;
+    const render = () => {
+      body.replaceChildren(
+        ...sections().map(([name, rows]) => {
+          const section = html("section", "skein-sc-section");
+          section.append(html("h2", "", name));
+          for (const [label, combo] of rows) {
+            const row = html("div", "skein-sc-row");
+            row.append(html("span", "skein-sc-label", label), keys(combo));
+            section.append(row);
+          }
+          return section;
+        })
+      );
+    };
+    const isOpen = () => !overlay.hidden;
+    const toggle = force => {
+      const open = force ?? !isOpen();
+      if (open === isOpen()) {
+        return;
+      }
+      if (open) {
+        render();
+        returnFocus = doc.activeElement;
+        overlay.hidden = false;
+        close.focus();
+      } else {
+        overlay.hidden = true;
+        returnFocus?.focus?.();
+        returnFocus = null;
+      }
+      doc.documentElement.toggleAttribute("skein-shortcuts-open", open);
+      for (const button of doc.querySelectorAll(".skein-shortcuts-button")) {
+        button.toggleAttribute("checked", open);
+      }
+    };
+    close.addEventListener("click", () => toggle(false));
+    overlay.addEventListener("mousedown", e => e.target === overlay && toggle(false));
+    win.gBrowser?.tabContainer.addEventListener("TabSelect", () => toggle(false));
+    win.SkeinShortcuts = { toggle, isOpen };
   },
 
   /**

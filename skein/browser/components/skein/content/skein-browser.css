@@ -1048,35 +1048,17 @@ tab-group[skein-space-hidden] {
     bottom: 6px;
     max-width: none;
     height: 32px;
-    justify-content: center;
     overflow: visible;
   }
 
+  /* Tools on the left, spaces centered in what is left, + on the right.
+   * Hidden tools collapse, so nothing needs fixed offsets. */
   .skein-spaces-list {
-    max-width: calc(100% - 128px);
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-
-  .skein-space-add {
-    position: absolute;
-    inset-inline-end: 0;
-  }
-
-  .skein-home-button {
-    position: absolute;
-    inset-inline-start: 0;
-  }
-
-  .skein-notes-button {
-    position: absolute;
-    inset-inline-start: 30px;
-  }
-}
-
-@media not -moz-pref("skein.ui.homeButton") {
-  :root[skein-sidebar-toolbar][skein-hide-tools] .skein-notes-button {
-    inset-inline-start: 0;
   }
 }
 
@@ -1551,4 +1533,307 @@ tab-group[skein-space-hidden] {
 /* A hidden sidebar is not resizable; its splitter would float in the page. */
 :root:is([skein-compact], [skein-sidebar-hidden]):not([customizing]) #sidebar-launcher-splitter {
   display: none;
+}
+
+/* ---------------------------------------------------------------------
+ * One visual system. Every Skein surface uses these: the accent is the
+ * active space's color, rows are 8px rounded, floating surfaces 12px, and
+ * hover/selection are tints of the text color, never a foreign hue.
+ * ------------------------------------------------------------------- */
+:root {
+  --skein-ui-accent: var(--skein-space-tint, light-dark(#4f5bd5, #8b93ff));
+  --skein-ui-surface: light-dark(#ffffff, #2a2930);
+  --skein-ui-line: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  --skein-ui-hover: color-mix(in srgb, currentColor 7%, transparent);
+  --skein-ui-muted: color-mix(in srgb, currentColor 58%, transparent);
+  --skein-ui-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 16px 40px light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.5));
+}
+
+/* Footer tools: Home, Notes, Shortcuts, as one group. */
+.skein-footer-tools {
+  align-items: center;
+  flex: none;
+}
+
+.skein-shortcuts-button {
+  list-style-image: url("chrome://browser/content/skein/keyboard.svg");
+  opacity: 0.55;
+
+  &:hover,
+  &[checked] {
+    opacity: 1;
+  }
+
+  &[checked] > .toolbarbutton-icon {
+    background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
+  }
+
+  > .toolbarbutton-icon {
+    width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+  }
+
+  > .toolbarbutton-text {
+    display: none;
+  }
+}
+
+/* The space header reads like the rows under it: same type, same icon
+ * column, same hover pill; a chevron says it opens a menu. */
+@media -moz-pref("skein.ui.zen") {
+  #skein-space-header {
+    min-height: 32px;
+    margin: 4px 14px 2px 15px;
+    padding-inline: 12px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    opacity: 1;
+
+    > .skein-space-header-name {
+      flex: 0 1 auto;
+    }
+
+    &::after {
+      content: "";
+      width: 12px;
+      height: 12px;
+      margin-inline-start: 2px;
+      background: url("chrome://global/skin/icons/arrow-down.svg") center / 12px no-repeat;
+      -moz-context-properties: fill;
+      fill: currentColor;
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+
+    &:hover {
+      opacity: 1;
+      background-color: var(--skein-ui-hover);
+
+      &::after {
+        opacity: 0.6;
+      }
+    }
+  }
+}
+
+/* The floating address bar: one solid surface, roomy input, results in
+ * the same quiet type as the sidebar, selection tinted by the space. */
+@media -moz-pref("skein.ui.zen") {
+  #urlbar:is([breakout-extend], [focused]) {
+    --urlbar-height: 48px;
+    --toolbar-field-focus-background-color: var(--skein-ui-surface);
+    --toolbar-field-background-color: var(--skein-ui-surface);
+    --toolbar-field-focus-border-color: transparent;
+    --urlbarview-background-color-selected: color-mix(in srgb, var(--skein-ui-accent) 16%, transparent);
+    --urlbarview-text-color-selected: light-dark(#1b1a20, #ece9f2);
+    --urlbarview-background-color-hover: var(--skein-ui-hover);
+    --urlbarview-text-color-action: var(--skein-ui-muted);
+    --urlbarView-secondary-text-color: var(--skein-ui-muted);
+    --urlbarview-separator-color: var(--skein-ui-line);
+    font-size: 16px;
+    animation: skein-float-in-2 200ms var(--skein-ease, ease-out);
+
+    .urlbar-background {
+      background-color: var(--skein-ui-surface) !important;
+      border: 1px solid var(--skein-ui-line) !important;
+      border-radius: 14px;
+      box-shadow: var(--skein-ui-shadow) !important;
+      outline: none !important;
+    }
+
+    .urlbar-input-container {
+      padding-inline: 10px;
+    }
+
+    .urlbarView {
+      margin-inline: 0;
+      width: 100%;
+      font-size: 13.5px;
+    }
+
+    .urlbarView-body-inner {
+      border-top-color: var(--skein-ui-line) !important;
+    }
+
+    .urlbarView-row {
+      border-radius: 8px;
+      min-height: 38px;
+    }
+
+    .urlbarView-row[selected] {
+      --urlbarView-action-color: var(--skein-ui-muted);
+    }
+
+    .urlbarView-url,
+    .urlbarView-action,
+    .urlbarView-row[selected] .urlbarView-url {
+      color: var(--skein-ui-muted) !important;
+    }
+
+    .urlbarView-title-separator::before {
+      color: var(--skein-ui-muted);
+    }
+
+    .urlbarView-group-aboveButton,
+    .urlbarView-row[label]::before {
+      color: var(--skein-ui-muted);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+  }
+
+  #urlbar:is([breakout-extend], [focused])::before {
+    background: light-dark(rgba(20, 20, 30, 0.14), rgba(0, 0, 0, 0.36));
+  }
+}
+
+@keyframes skein-float-in-2 {
+  from {
+    opacity: 0;
+    scale: 0.985;
+    translate: 0 -4px;
+  }
+}
+
+/* Keyboard shortcuts sheet, over the page card only. */
+#skein-shortcuts {
+  position: fixed;
+  left: var(--skein-card-x, 0px);
+  top: var(--skein-card-y, 0px);
+  width: var(--skein-card-w, 100vw);
+  height: var(--skein-card-h, 100vh);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  border-radius: var(--skein-zen-radius, 0);
+  background: light-dark(rgba(20, 20, 30, 0.14), rgba(0, 0, 0, 0.36));
+  animation: skein-fade-in calc(var(--skein-motion, 1) * 160ms) ease-out;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.skein-sc-sheet {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 18px 22px 22px;
+  border-radius: 14px;
+  background: var(--skein-ui-surface);
+  color: light-dark(#1b1a20, #ece9f2);
+  border: 1px solid var(--skein-ui-line);
+  box-shadow: var(--skein-ui-shadow);
+  font: menu;
+  font-size: 13px;
+  scrollbar-width: thin;
+  animation: skein-float-in-2 calc(var(--skein-motion, 1) * 200ms) var(--skein-ease, ease-out);
+}
+
+.skein-sc-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+
+  > h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+.skein-sc-close {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent url("chrome://global/skin/icons/close.svg") center / 14px no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  color: inherit;
+  opacity: 0.7;
+
+  &:hover {
+    opacity: 1;
+    background-color: var(--skein-ui-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--skein-ui-accent);
+    outline-offset: 1px;
+  }
+}
+
+.skein-sc-body {
+  columns: 2 300px;
+  column-gap: 28px;
+}
+
+.skein-sc-section {
+  break-inside: avoid;
+  padding-top: 10px;
+
+  > h2 {
+    margin: 0 0 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--skein-ui-muted);
+  }
+}
+
+.skein-sc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  border-bottom: 1px solid var(--skein-ui-line);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.skein-sc-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.skein-sc-keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+
+  > kbd {
+    min-width: 12px;
+    padding: 1px 6px;
+    border: 1px solid var(--skein-ui-line);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    font: 11.5px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    text-align: center;
+    color: inherit;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+  }
+
+  > .skein-sc-tight {
+    margin-inline-end: -2px;
+  }
+
+  > .skein-sc-join {
+    color: var(--skein-ui-muted);
+    font-size: 12px;
+  }
 }

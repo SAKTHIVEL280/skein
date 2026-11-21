@@ -1,6 +1,9 @@
 # Release build: common options plus link-time and profile-guided optimization.
 # Usage: MOZCONFIG=../mozconfigs/release.mozconfig ./mach build
 . "$topsrcdir/../mozconfigs/common.mozconfig"
-ac_add_options --enable-lto=cross
+# Not --enable-lto=cross: that needs rustc and clang on the same LLVM (rustup's
+# Rust 1.99 is LLVM 23, the bootstrapped clang is LLVM 21; lld then fails with
+# "Invalid record" on libgkrust.a). C/C++ LTO keeps most of the gain.
+ac_add_options --enable-lto
 ac_add_options MOZ_PGO=1
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-skein-release

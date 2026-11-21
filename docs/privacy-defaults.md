@@ -23,11 +23,17 @@ and the end-to-end test assert a sample of them at runtime.
   the new tab page, sponsored and "nonsponsored" online suggestions in the
   address bar, add-on recommendations, VPN/Focus promos, "More from Mozilla".
 - **No built-in AI:** `browser.ml.chat.enabled`, `browser.ml.enable` off.
-- **Tracking protection:** `browser.contentblocking.category` = `strict`
-  (includes total cookie protection).
-- **HTTPS-only mode on.**
-- **Less speculative network activity:** DNS prefetch, link prefetch and
-  speculative connections off.
+- **Tracking protection:** `browser.contentblocking.category` = `standard`,
+  which includes Total Cookie Protection (every site gets its own cookie jar)
+  and blocks known trackers, cryptominers and fingerprinters. Strict mode was
+  the default until 2026-11-21; it broke real sites (players, logins, speed
+  tests), so it is now a choice in Settings.
+- **HTTPS-First:** every site is tried over HTTPS first and only falls back
+  to HTTP when HTTPS is unavailable. HTTPS-Only (no fallback) made HTTP-only
+  hosts, routers and some speed-test servers fail outright; it remains a
+  choice in Settings.
+- **No link prefetch.** DNS prefetch and speculative connections keep
+  Firefox's defaults, which make pages start loading sooner.
 - **WebRTC:** local (host) addresses are never exposed; when a page was loaded
   through a proxy, WebRTC may only use that proxy.
 

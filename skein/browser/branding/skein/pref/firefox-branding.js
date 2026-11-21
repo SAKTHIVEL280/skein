@@ -63,11 +63,14 @@ pref("browser.ml.chat.enabled", false);
 pref("browser.ml.enable", false);
 
 // --- Tracking protection and network hygiene ------------------------------
-pref("browser.contentblocking.category", "strict");
-pref("dom.security.https_only_mode", true);
-pref("network.dns.disablePrefetch", true);
+// Standard protection (with Total Cookie Protection) and HTTPS-First: strict
+// mode and HTTPS-Only break real sites (speed tests, routers, HTTP-only hosts,
+// some players and logins) without a useful privacy gain for most people.
+// Both stay one click away in Settings.
+pref("browser.contentblocking.category", "standard");
+pref("dom.security.https_only_mode", false);
+pref("dom.security.https_first", true);
 pref("network.prefetch-next", false);
-pref("network.http.speculative-parallel-limit", 0);
 // WebRTC: never expose local addresses; when a page is loaded through a
 // proxy (Privacy windows), WebRTC may only use that proxy.
 pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);

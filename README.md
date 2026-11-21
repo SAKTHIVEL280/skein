@@ -44,7 +44,8 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   cookies. Vertical tabs, tab groups (folders) and split view come from
   upstream Firefox.
 - **Private by default.** Telemetry, studies, sponsored content and promotions
-  are off. Strict tracking protection and HTTPS-only are on.
+  are off. Tracking protection with Total Cookie Protection and HTTPS-First
+  are on (strict mode and HTTPS-Only are one click away in Settings).
 - **Privacy mode.** One switch. Hands off to the official Tor Browser, or, if
   you supply a SOCKS5 proxy, opens private windows that send everything
   (including DNS) through it with no direct fallback.
@@ -84,6 +85,9 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   small card above the space icons shows what is playing, with previous,
   play/pause, next and mute; click the title to go to the tab
   (`skein.ui.mediaControls`).
+- Keyboard shortcuts: the keyboard button in the sidebar footer, or
+  `Ctrl+Alt+K`, lists every shortcut, including the ones your skills add.
+  Spaces: `Ctrl+Alt+1` to `9`, `Ctrl+Alt+]` and `Ctrl+Alt+[`.
 - Home (the house button in the sidebar footer, and what an empty space
   shows): a clock, the space's tasks, note and focus time, plus widgets your
   agent makes. Ask it, for example, "use /skein to add a home widget with

@@ -130,6 +130,10 @@ Commands: `skein:next-space`, `skein:previous-space`, `skein:new-space`,
 `skein:space-1` … `skein:space-9`, `skein:toggle-vertical-tabs`,
 `skein:toggle-sidebar`, `skein:open-settings`, `skein:rollback`.
 A binding needs at least one of `accel`, `alt`, `control`, `meta` (function keys excepted).
+Skein's own shortcuts (listed in the Keyboard shortcuts sheet, `Ctrl+Alt+K`)
+are `accel`+`alt` with C, B, V, N, K, 1 to 9, `]` and `[`. A skill that binds
+the same keys wins, and its bindings show in the sheet under "From your
+skills". Ctrl+Alt from AltGr (Windows) is never treated as a shortcut.
 
 ### widgets.json
 

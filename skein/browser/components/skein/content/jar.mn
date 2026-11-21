@@ -14,3 +14,4 @@ browser.jar:
     content/browser/skein/notes.html
     content/browser/skein/notes.js
     content/browser/skein/notes.css
+    content/browser/skein/keyboard.svg

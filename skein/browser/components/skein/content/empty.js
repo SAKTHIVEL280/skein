@@ -202,6 +202,8 @@ async function render() {
   const space = SkeinSpaces.activeSpace(win) || SkeinSpaces.spaces[0];
   spaceId = space.id;
   $("space-name").textContent = space.name;
+  const tint = win.document.documentElement.style.getPropertyValue("--skein-space-tint").trim();
+  document.documentElement.style.setProperty("--accent", tint || "light-dark(#4f5bd5, #8b93ff)");
   $("space-sep").hidden = !space.name;
   $("clock").hidden = !on("skein.home.clock");
   const active = document.activeElement;

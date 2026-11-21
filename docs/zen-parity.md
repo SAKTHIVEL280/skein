@@ -51,6 +51,7 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
   (`skein.ui.spaceTint`), so you always know where you are.
 - Notes, tasks and focus time per space in a panel docked beside the page
   (`Ctrl+Alt+N`), with Markdown paste and export; Zen has no equivalent.
+- A keyboard shortcuts sheet (Ctrl+Alt+K) that includes skill bindings.
 - A Home page per space with built-in and agent-made widgets (validated
   data, never code).
 - `skein.ui.motion` and `skein.ui.revealDelay` tune or switch off every

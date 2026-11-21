@@ -367,3 +367,12 @@ window.addEventListener("unload", () => {
 });
 
 renderAll();
+
+// Same accent as the rest of Skein: the active space's color.
+{
+  const tint = browserWindow()?.document.documentElement.style.getPropertyValue("--skein-space-tint").trim();
+  if (tint) {
+    document.documentElement.style.setProperty("--color-accent-primary", tint);
+    document.documentElement.style.setProperty("--focus-outline-color", tint);
+  }
+}
