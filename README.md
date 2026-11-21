@@ -65,10 +65,19 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   `skein.ui.topSearchBar` restores the classic top toolbar). A new window
   opens on a calm empty page, not a "New Tab" entry.
 - Essentials: pinned tabs show as tiles at the top of the sidebar; drag a tab
-  there to keep it. Each space has its own Essentials. Spaces sit at the
-  bottom of the sidebar as coloured dots; the active space's name sits above
-  its tabs (click it to rename, recolour or bind a container). Switching
-  slides the tab list in from the side you are moving towards.
+  there to keep it. Each space has its own Essentials. Spaces sit centred at
+  the bottom of the sidebar as colour dots or monochrome line icons, with +
+  for a new space; the active space's name sits above its tabs (click it to
+  rename, recolour, pick an icon or bind a container), and the window takes a
+  faint tint of its colour. Drag a tab onto a space to move it there. An empty
+  space shows the calm empty page, and closing a space's last tab keeps you
+  in that space. Switching slides the tab list in from the side you are
+  moving towards.
+- New Tab sits at the top of the tab list, under the Essentials
+  (`skein.ui.newTabTop`). History, bookmarks and settings live in the ⋯ menu;
+  `skein.ui.sidebarTools` puts their buttons back at the bottom of the sidebar.
+- Folders (tab groups) show a quiet label with a colour dot; Glance and split
+  view use framed cards; menus have Zen's roomier items and rounder corners.
 - The extensions button only appears when an extension needs attention
   (`extensions.unifiedExtensions.button.always_visible`).
 - Tabs: the close button sits on the right and appears on hover

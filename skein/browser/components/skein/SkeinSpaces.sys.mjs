@@ -45,6 +45,34 @@ const COLOR_VALUES = {
   purple: "#af51f5",
 };
 
+const TAB_DROP_TYPE = "application/x-moz-tabbrowser-tab";
+const EMPTY_URL = "chrome://browser/content/skein/empty.html";
+const UC = "resource://usercontext-content/";
+/** Monochrome line icons a space may use instead of its colour dot. */
+export const SPACE_ICONS = {
+  home: { label: "Home", url: "chrome://browser/skin/home.svg" },
+  work: { label: "Work", url: UC + "briefcase.svg" },
+  code: { label: "Code", url: "chrome://global/skin/icons/developer.svg" },
+  mail: { label: "Mail", url: "chrome://browser/skin/mail.svg" },
+  reading: { label: "Reading", url: "chrome://browser/skin/reader-mode.svg" },
+  research: { label: "Research", url: "chrome://global/skin/icons/search-glass.svg" },
+  projects: { label: "Projects", url: "chrome://global/skin/icons/folder.svg" },
+  favourites: { label: "Favourites", url: "chrome://global/skin/icons/heart.svg" },
+  shopping: { label: "Shopping", url: UC + "cart.svg" },
+  finance: { label: "Finance", url: UC + "dollar.svg" },
+  travel: { label: "Travel", url: UC + "vacation.svg" },
+  leisure: { label: "Leisure", url: UC + "chill.svg" },
+  food: { label: "Food", url: UC + "food.svg" },
+  nature: { label: "Nature", url: UC + "tree.svg" },
+  private: { label: "Private", url: UC + "fingerprint.svg" },
+  gifts: { label: "Gifts", url: UC + "gift.svg" },
+};
+
+/** A known icon id, or "" (the colour dot). Anything else is dropped. */
+export function spaceIcon(value) {
+  return typeof value === "string" && Object.hasOwn(SPACE_ICONS, value) ? value : "";
+}
+
 function newId() {
   return "s" + Math.random().toString(36).slice(2, 10);
 }
@@ -70,10 +98,11 @@ export const SkeinSpaces = {
               name: s.name.slice(0, 64),
               color: SPACE_COLORS.includes(s.color) ? s.color : "blue",
               containerId: Number.isInteger(s.containerId) && s.containerId > 0 ? s.containerId : 0,
+              icon: spaceIcon(s.icon),
             }))
         : [];
       if (!list.length) {
-        list = [{ id: "home", name: "Home", color: "blue", containerId: 0 }];
+        list = [{ id: "home", name: "Home", color: "blue", containerId: 0, icon: "" }];
       }
       this._spaces = list;
     }
@@ -96,7 +125,7 @@ export const SkeinSpaces = {
     return this.spaces.find(s => s.id === id) || null;
   },
 
-  createSpace(name, { color, containerId = 0 } = {}) {
+  createSpace(name, { color, containerId = 0, icon = "" } = {}) {
     name = String(name).trim().slice(0, 64);
     if (!name) {
       return null;
@@ -106,13 +135,14 @@ export const SkeinSpaces = {
       name,
       color: SPACE_COLORS.includes(color) ? color : SPACE_COLORS[this.spaces.length % SPACE_COLORS.length],
       containerId: Number.isInteger(containerId) && containerId > 0 ? containerId : 0,
+      icon: spaceIcon(icon),
     };
     this.spaces.push(space);
     this._save();
     return space;
   },
 
-  updateSpace(id, { name, color, containerId }) {
+  updateSpace(id, { name, color, containerId, icon }) {
     const space = this.getSpace(id);
     if (!space) {
       return;
@@ -125,6 +155,9 @@ export const SkeinSpaces = {
     }
     if (Number.isInteger(containerId) && containerId >= 0) {
       space.containerId = containerId;
+    }
+    if (typeof icon === "string") {
+      space.icon = spaceIcon(icon);
     }
     this._save();
   },
@@ -208,9 +241,25 @@ export const SkeinSpaces = {
         this._syncVisibility(win);
       }, 0);
     });
+    // Closing a space's last tab keeps you in that space (on its empty page)
+    // instead of jumping to whatever tab Firefox picks in another space.
+    container.addEventListener("TabClose", event => {
+      const space = this._tabSpace(win, event.target);
+      if (space === state.active && event.target.selected) {
+        state.keepSpace = space;
+        win.setTimeout(() => (state.keepSpace = null), 0);
+      }
+    });
     container.addEventListener("TabSelect", event => {
       const tab = event.target;
       const space = this._tabSpace(win, tab);
+      if (state.keepSpace && space !== state.keepSpace) {
+        const keep = state.keepSpace;
+        state.keepSpace = null;
+        const stay = win.gBrowser.tabs.find(t => !t.closing && !t.pinned && this._tabSpace(win, t) === keep) || this._placeholderTab(win, keep);
+        win.gBrowser.selectedTab = stay;
+        return;
+      }
       state.lastTab.set(space, tab);
       // Selecting a tab from another space (tab search, "switch to tab")
       // brings its space with it.
@@ -369,13 +418,7 @@ export const SkeinSpaces = {
         target = inSpace[inSpace.length - 1];
       }
       if (!target) {
-        // First visit to an empty space: give it a new tab (state.active is
-        // already this space, so TabOpen files the tab here).
-        target = gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
-          userContextId: this.containerForNewTab(win),
-          skipAnimation: true,
-        });
-        this._setTabSpace(target, id);
+        target = this._placeholderTab(win, id);
       }
       if (target.hidden) {
         gBrowser.showTab(target);
@@ -436,6 +479,21 @@ export const SkeinSpaces = {
     if (space) {
       this.switchTo(win, space.id);
     }
+  },
+
+  /** A space with no tabs shows the calm empty page (hidden from the tab
+   * list) rather than a New Tab page that grabs the address bar. */
+  _placeholderTab(win, id) {
+    const zen = Services.prefs.getBoolPref("skein.ui.zen", true);
+    const tab = win.gBrowser.addTrustedTab(zen ? EMPTY_URL : win.BROWSER_NEW_TAB_URL, {
+      userContextId: this.containerForNewTab(win),
+      skipAnimation: true,
+    });
+    if (zen) {
+      tab.setAttribute("skein-empty", "true");
+    }
+    this._setTabSpace(tab, id);
+    return tab;
   },
 
   /* ------------------------------------------------------------------- UI */
@@ -499,6 +557,10 @@ export const SkeinSpaces = {
       button.className = "skein-space-button";
       button.setAttribute("role", "tab");
       button.setAttribute("label", showLabels ? space.name : [...space.name][0].toUpperCase());
+      button.toggleAttribute("has-icon", !!space.icon);
+      if (space.icon) {
+        button.setAttribute("image", SPACE_ICONS[space.icon].url);
+      }
       button.setAttribute("aria-label", space.name);
       const bound = space.containerId ? lazy.ContextualIdentityService.getUserContextLabel(space.containerId) : "";
       button.setAttribute("tooltiptext", `${space.name}${bound ? ` (new tabs open in the “${bound}” container)` : ""}${index < 9 ? ` — space ${index + 1}` : ""}`);
@@ -507,6 +569,7 @@ export const SkeinSpaces = {
       button.setAttribute("aria-selected", space.id === active.id);
       button.toggleAttribute("show-label", showLabels);
       button.addEventListener("command", () => this.switchTo(win, space.id));
+      this._acceptTabDrops(win, button, space.id);
       button.addEventListener("contextmenu", event => {
         event.preventDefault();
         event.stopPropagation();
@@ -514,6 +577,42 @@ export const SkeinSpaces = {
       });
       list.appendChild(button);
     });
+  },
+
+  /** Tabs dragged from the tab strip and dropped on a space (or on the space
+   * header, meaning the active space) move there. */
+  _acceptTabDrops(win, target, spaceId) {
+    const draggedTab = event => {
+      const dt = event.dataTransfer;
+      if (!dt || !dt.types.includes(TAB_DROP_TYPE)) {
+        return null;
+      }
+      const tab = dt.mozGetDataAt(TAB_DROP_TYPE, 0);
+      return tab && win.gBrowser.tabs.includes(tab) ? tab : null;
+    };
+    target.addEventListener("dragover", event => {
+      if (draggedTab(event)) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        target.setAttribute("skein-tab-dragover", "true");
+      }
+    });
+    target.addEventListener("dragleave", () => target.removeAttribute("skein-tab-dragover"));
+    target.addEventListener("drop", event => {
+      target.removeAttribute("skein-tab-dragover");
+      const tab = draggedTab(event);
+      if (!tab) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.dropTabsOnSpace(win, tab, spaceId || this.activeSpace(win).id);
+    });
+  },
+
+  dropTabsOnSpace(win, tab, spaceId) {
+    const tabs = tab.multiselected ? win.gBrowser.selectedTabs : [tab];
+    this.moveTabsToSpace(win, tabs, spaceId);
   },
 
   _renderHeader(win, active) {
@@ -528,7 +627,7 @@ export const SkeinSpaces = {
       header = doc.createXULElement("hbox");
       header.id = "skein-space-header";
       header.setAttribute("role", "button");
-      const dot = doc.createXULElement("box");
+      const dot = doc.createXULElement("image");
       dot.className = "skein-space-header-dot";
       const name = doc.createXULElement("label");
       name.className = "skein-space-header-name";
@@ -540,11 +639,20 @@ export const SkeinSpaces = {
       };
       header.addEventListener("click", event => event.button === 0 && open(event));
       header.addEventListener("contextmenu", open);
+      this._acceptTabDrops(win, header, null);
     }
     if (header.nextElementSibling !== sidebarMain) {
       container.insertBefore(header, sidebarMain);
     }
     header.style.setProperty("--skein-space-color", COLOR_VALUES[active.color]);
+    header.toggleAttribute("has-icon", !!active.icon);
+    const dot = header.querySelector(".skein-space-header-dot");
+    if (active.icon) {
+      dot.setAttribute("src", SPACE_ICONS[active.icon].url);
+    } else {
+      dot.removeAttribute("src");
+    }
+    doc.documentElement.style.setProperty("--skein-space-tint", COLOR_VALUES[active.color]);
     header.querySelector(".skein-space-header-name").setAttribute("value", active.name);
     header.setAttribute("tooltiptext", `${active.name}: click for space options`);
   },
@@ -580,6 +688,29 @@ export const SkeinSpaces = {
     }
     colors.appendChild(colorPopup);
     popup.appendChild(colors);
+
+    const icons = doc.createXULElement("menu");
+    icons.setAttribute("label", "Icon");
+    const iconPopup = doc.createXULElement("menupopup");
+    iconPopup.className = "skein-space-icon-menu";
+    const addIcon = (label, icon) => {
+      const item = doc.createXULElement("menuitem");
+      item.setAttribute("label", label);
+      item.setAttribute("type", "radio");
+      item.toggleAttribute("checked", space.icon === icon);
+      item.addEventListener("command", () => this.updateSpace(space.id, { icon }));
+      iconPopup.appendChild(item);
+      return item;
+    };
+    addIcon("Colour dot", "");
+    iconPopup.appendChild(doc.createXULElement("menuseparator"));
+    for (const [id, { label, url }] of Object.entries(SPACE_ICONS)) {
+      const item = addIcon(label, id);
+      item.classList.add("menuitem-iconic");
+      item.setAttribute("image", url);
+    }
+    icons.appendChild(iconPopup);
+    popup.appendChild(icons);
 
     const containers = doc.createXULElement("menu");
     containers.setAttribute("label", "Open new tabs in container");

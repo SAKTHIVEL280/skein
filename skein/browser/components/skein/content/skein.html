@@ -47,16 +47,20 @@
           <p class="path-row"><code id="custom-dir"></code> <button id="copy-dir-button">Copy path</button> <button id="open-dir-button">Open folder</button></p>
           <p>With Claude Code, run this in a terminal, then describe the change:</p>
           <p class="path-row"><code id="agent-command"></code> <button id="copy-command-button">Copy command</button></p>
-          <p>
-            The folder contains <code>SKILL.md</code>, the instructions any agent should read first.
+          <div class="setting-row">
+            <p>
+              The folder contains <code>SKILL.md</code>, the instructions any agent should read first.
+              <span id="regen-docs-result" class="sub" role="status"></span>
+            </p>
             <button id="regen-docs-button">Regenerate SKILL.md</button>
-            <span id="regen-docs-result" role="status"></span>
-          </p>
-          <p>
-            Using Claude Code? Skein can write permission rules into the folder that deny the agent your browser profile.
-            <button id="write-permissions-button">Write Claude Code deny rules</button>
-            <span id="write-permissions-result" role="status"></span>
-          </p>
+          </div>
+          <div class="setting-row">
+            <p>
+              Using Claude Code? Skein can write permission rules into the folder that deny the agent your browser profile.
+              <span id="write-permissions-result" class="sub" role="status"></span>
+            </p>
+            <button id="write-permissions-button">Write deny rules</button>
+          </div>
           <details>
             <summary>What an agent can and cannot do</summary>
             <ul>

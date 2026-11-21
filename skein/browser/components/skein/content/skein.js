@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const { SkeinCustomization } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinCustomization.sys.mjs");
-const { SkeinSpaces, SPACE_COLORS } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+const { SkeinSpaces, SPACE_COLORS, SPACE_ICONS } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
 const { SkeinPrivacy, LEAK_TEST_URLS } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinPrivacy.sys.mjs");
 const { ContextualIdentityService } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
 
@@ -177,6 +177,12 @@ function renderSpaces() {
         ariaLabel: "Space name",
         onchange: () => SkeinSpaces.updateSpace(space.id, { name: name.value }),
       });
+      const icon = el(
+        "select",
+        { ariaLabel: "Space icon", onchange: () => SkeinSpaces.updateSpace(space.id, { icon: icon.value }) },
+        el("option", { value: "", selected: !space.icon }, "Colour dot"),
+        ...Object.entries(SPACE_ICONS).map(([id, i]) => el("option", { value: id, selected: id === space.icon }, i.label))
+      );
       const color = el(
         "select",
         { ariaLabel: "Space color", onchange: () => SkeinSpaces.updateSpace(space.id, { color: color.value }) },
@@ -191,6 +197,7 @@ function renderSpaces() {
       return el(
         "li",
         {},
+        icon,
         el("span", { class: "grow" }, name),
         color,
         container,

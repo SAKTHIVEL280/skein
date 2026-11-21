@@ -114,5 +114,12 @@ pref("skein.focus.floatingNewTab", true);
 pref("skein.ui.topBar", true);
 pref("skein.ui.sidebarUrlbar", false);
 pref("skein.ui.tabCloseButton", "hover");
+pref("skein.ui.newTabTop", true);
+pref("skein.ui.sidebarTools", false);
+pref("skein.ui.spaceTint", true);
+// Settings: no "new look" promo banner.
+pref("browser.settings-redesign.promo.dismissed", true);
+// Settings: no "Firefox Labs" pane.
+pref("browser.preferences.experimental.hidden", true);
 pref("skein.glance.altClick", true);
 pref("skein.agentSkills.install", true);

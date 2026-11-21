@@ -28,6 +28,14 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 | Workspaces | Skein Spaces, at the bottom of the sidebar like Zen; never pushed into the >> menu | Spaces widget |
 | Workspace indicator | Active space's name and colour above its tabs; click for the space menu | — |
 | Quiet sidebar | 36px tab rows, no pressed look on the sidebar button, no rule above the bottom buttons, extensions button only when needed | `skein.ui.zen` |
+| Workspace footer | Space dots or line icons centred at the bottom, + at the end; sidebar tools move to the ⋯ menu | `skein.ui.sidebarTools` |
+| Space icons | Monochrome line icons from Firefox's own icon set (no emoji) | space menu → Icon, `about:skein` |
+| Drag tab to a space | Drop a tab on a space's icon (or on the space name) to move it | — |
+| New Tab at the top | Under the Essentials, like Zen | `skein.ui.newTabTop` |
+| Empty space | Shows the empty page; closing a space's last tab stays in the space | — |
+| Folders | Quiet label with a colour dot and a soft guide line | — |
+| Floating address bar | Centred on the page card, also in compact mode | — |
+| Menus | Roomier items, 12px corners | `skein.ui.zen` |
 
 ## Better than Zen
 
@@ -38,9 +46,14 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 - A runtime integrity check that rolls back any skill that hides or fakes the
   address bar, padlock or prompts, even in the sidebar layout.
 - Privacy mode with proxy kill switch and Tor hand-off.
+- The window frame takes a faint tint of the active space's colour
+  (`skein.ui.spaceTint`), so you always know where you are.
+- Glance and split view use framed cards; Settings shows no promo banner,
+  mascot or Labs pane.
 
 ## Next
 
-- Drag tabs between spaces by dropping them on a space dot.
-- Space icons (emoji) in addition to colours.
-- Verify every animation on Windows hardware (only tested on Linux so far).
+- Verify every animation on Windows hardware (the cross-built package has
+  only been tested on Linux so far).
+- Media controls in the sidebar footer while something plays (Zen has them).
+- Hover a space while dragging a tab to switch to it before dropping.

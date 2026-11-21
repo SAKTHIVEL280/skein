@@ -1,0 +1,39 @@
+diff --git i/browser/components/preferences/main.js w/browser/components/preferences/main.js
+index b3ffca79af..5ee1e72cc9 100644
+--- i/browser/components/preferences/main.js
++++ w/browser/components/preferences/main.js
+@@ -619,10 +619,6 @@ function createDefaultBrowserConfig({
+     id: "isDefaultPane",
+     l10nId: "is-default-browser-2",
+     control: "moz-promo",
+-    controlAttrs: {
+-      imagesrc: "chrome://global/skin/illustrations/kit-happy.svg",
+-      imagedisplay: "cover",
+-    },
+   };
+ 
+   const isNotDefaultPane = {
+@@ -641,10 +637,6 @@ function createDefaultBrowserConfig({
+         },
+       },
+     ],
+-    controlAttrs: {
+-      imagesrc: "chrome://global/skin/illustrations/kit-concerned.svg",
+-      imagedisplay: "cover",
+-    },
+   };
+ 
+   const items = includeIsDefaultPane
+diff --git i/browser/components/preferences/preferences.js w/browser/components/preferences/preferences.js
+index c76a0647e1..7ff1d3056a 100644
+--- i/browser/components/preferences/preferences.js
++++ w/browser/components/preferences/preferences.js
+@@ -224,7 +224,7 @@ var scrollOffsets;
+ const CONFIG_PANES = Object.freeze({
+   about: {
+     l10nId: "about-firefox-header",
+-    iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
++    iconSrc: "chrome://browser/content/skein/skein-glyph.svg",
+     groupIds: ["updates", "support"],
+     module: "chrome://browser/content/preferences/config/about-firefox.mjs",
+     visible: () => srdSectionPrefs.all,

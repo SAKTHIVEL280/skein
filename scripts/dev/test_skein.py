@@ -285,6 +285,72 @@ def main():
         check("essentials: one pinned tab is a tile, not a full-width bar", 0 < h["w"] < h["sidebar"] * 0.4, str(h))
         check("sidebar: no stuck pressed look on the sidebar button, no rule above the bottom buttons", h["stackBg"] == "rgba(0, 0, 0, 0)" and h["splitterBg"] == "rgba(0, 0, 0, 0)", str(h))
 
+        h = b.chrome(SP + """
+          const P = Services.scriptSecurityManager.getSystemPrincipal();
+          const home = SP.spaces[0], work = SP.spaces[1];
+          SP.updateSpace(work.id, { icon: "💼" });
+          const rejected = SP.getSpace(work.id).icon === "";
+          SP.updateSpace(work.id, { icon: "code" });
+          const workBtn = [...document.querySelectorAll(".skein-space-button")][1];
+          const icon = { rejected, stored: SP.getSpace(work.id).icon, hasIcon: workBtn.hasAttribute("has-icon"), image: workBtn.getAttribute("image"),
+            iconShown: getComputedStyle(workBtn.querySelector(".toolbarbutton-icon")).display !== "none" };
+          SP.updateSpace(work.id, { icon: "" });
+          // Drag a tab onto the Work dot: it moves to Work.
+          const tab = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
+          const dt = new DataTransfer();
+          dt.mozSetDataAt("application/x-moz-tabbrowser-tab", tab, 0);
+          const target = [...document.querySelectorAll(".skein-space-button")][1];
+          const over = new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true });
+          target.dispatchEvent(over);
+          target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+          const dropped = { accepted: over.defaultPrevented, space: SP._tabSpace(window, tab) === work.id, hidden: tab.hidden };
+          gBrowser.removeTab(tab);
+          // Footer, New Tab position, floating address bar centred on the card.
+          const sidebarMain = document.querySelector("sidebar-main");
+          const tools = sidebarMain.shadowRoot.querySelector(".buttons-wrapper");
+          const footer = { toolsHidden: getComputedStyle(tools).display === "none" };
+          Services.prefs.setBoolPref("skein.ui.sidebarTools", true);
+          footer.toolsBack = getComputedStyle(tools).display !== "none";
+          Services.prefs.clearUserPref("skein.ui.sidebarTools");
+          const first = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
+          const nt = document.getElementById("tabs-newtab-button").getBoundingClientRect().top;
+          const newTabTop = nt < first.getBoundingClientRect().top;
+          gBrowser.removeTab(first);
+          return { icon, dropped, footer, newTabTop };
+        """)
+        check("spaces: monochrome line icon replaces the dot; emoji are rejected", h["icon"]["rejected"] and h["icon"]["stored"] == "code" and h["icon"]["hasIcon"] and h["icon"]["iconShown"] and "developer.svg" in (h["icon"]["image"] or ""), str(h["icon"]))
+        check("spaces: dropping a dragged tab on a space moves it there", h["dropped"]["accepted"] and h["dropped"]["space"] and h["dropped"]["hidden"], str(h["dropped"]))
+        check("sidebar footer: tools give way to Spaces; skein.ui.sidebarTools brings them back", h["footer"]["toolsHidden"] and h["footer"]["toolsBack"], str(h["footer"]))
+        check("tabs: New Tab sits above the tabs (skein.ui.newTabTop)", h["newTabTop"], str(h))
+
+        h = b.chrome(SP + """
+          const P = Services.scriptSecurityManager.getSystemPrincipal();
+          const empty = SP.createSpace("Empty");
+          SP.switchTo(window, empty.id);
+          const sel = gBrowser.selectedTab;
+          const out = { placeholder: sel.hasAttribute("skein-empty") && getComputedStyle(sel).display === "none",
+                        urlbarClosed: !gURLBar.hasAttribute("breakout-extend") };
+          const t = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
+          gBrowser.selectedTab = t;
+          gBrowser.removeTab(t);
+          out.stayed = SP.activeSpace(window).id === empty.id && SP._tabSpace(window, gBrowser.selectedTab) === empty.id;
+          SP.switchTo(window, SP.spaces[0].id);
+          SP.deleteSpace(empty.id);
+          return out;
+        """)
+        check("spaces: an empty space shows the empty page, not a New Tab that grabs the address bar", h["placeholder"] and h["urlbarClosed"], str(h))
+        check("spaces: closing a space's last tab stays in that space", h["stayed"], str(h))
+
+        h = b.chrome("""
+          gURLBar.focus();
+          const u = gURLBar.getBoundingClientRect(), c = document.getElementById("tabbrowser-tabbox").getBoundingClientRect();
+          const out = { urlbar: Math.round(u.left + u.width / 2), card: Math.round(c.left + c.width / 2), fixed: getComputedStyle(gURLBar).position };
+          gURLBar.handleRevert();
+          gBrowser.selectedBrowser.focus();
+          return out;
+        """)
+        check("address bar floats centred on the page card", h["fixed"] == "fixed" and abs(h["urlbar"] - h["card"]) <= 2, str(h))
+
         r = b.chrome(SP + """
           const { ContextualIdentityService: CIS } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
           const id = CIS.getPublicIdentities()[0].userContextId;

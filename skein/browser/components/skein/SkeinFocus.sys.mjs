@@ -24,6 +24,7 @@ const PREF_HIDE_SIDEBAR = "skein.focus.sidebarHidden";
 
 const PREF_TOP_BAR = "skein.ui.topSearchBar";
 const PREF_VERTICAL = "sidebar.verticalTabs";
+const PREF_SIDEBAR_TOOLS = "skein.ui.sidebarTools";
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
 
 const NEW_TAB_COMMANDS = new Set(["cmd_newNavigatorTab", "cmd_newNavigatorTabNoEvent"]);
@@ -201,15 +202,24 @@ export const SkeinFocus = {
     win.addEventListener("aftercustomization", () => this._layout(win));
     this._layout(win);
     this._styleSidebarMain(win);
+    this._trackCard(win);
   },
 
-  /** sidebar-main's tools splitter paints a solid bar in dark mode; its
-   * shadow DOM is out of reach of browser CSS, so adopt a sheet into it. */
+  /** sidebar-main's shadow DOM is out of reach of browser CSS: adopt a sheet
+   * into it. The tools splitter paints a solid bar in dark mode, and in the
+   * Zen layout its history/bookmarks/settings buttons give way to the Spaces
+   * footer (skein.ui.sidebarTools brings them back). */
   _styleSidebarMain(win) {
-    const sidebarMain = win.document.querySelector("sidebar-main");
-    if (!sidebarMain || !Services.prefs.getBoolPref("skein.ui.zen", true)) {
+    const doc = win.document;
+    const sidebarMain = doc.querySelector("sidebar-main");
+    if (!sidebarMain) {
       return;
     }
+    const sync = () => {
+      const hide = Services.prefs.getBoolPref("skein.ui.zen", true) && !Services.prefs.getBoolPref(PREF_SIDEBAR_TOOLS, false);
+      sidebarMain.toggleAttribute("skein-hide-tools", hide);
+      doc.documentElement.toggleAttribute("skein-hide-tools", hide);
+    };
     const apply = () => {
       const root = sidebarMain.shadowRoot;
       if (!root || root._skeinStyled) {
@@ -217,14 +227,46 @@ export const SkeinFocus = {
       }
       root._skeinStyled = true;
       const sheet = new win.CSSStyleSheet();
-      sheet.replaceSync("#sidebar-tools-and-extensions-splitter { background-color: transparent; border-color: transparent; }");
+      sheet.replaceSync(`
+        #sidebar-tools-and-extensions-splitter { background-color: transparent; border-color: transparent; }
+        :host([skein-hide-tools]) :is(.buttons-wrapper, #sidebar-tools-and-extensions-splitter) { display: none; }
+      `);
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
     };
+    sync();
+    Services.prefs.addObserver(PREF_SIDEBAR_TOOLS, sync);
+    Services.prefs.addObserver("skein.ui.zen", sync);
+    win.addEventListener("unload", () => {
+      Services.prefs.removeObserver(PREF_SIDEBAR_TOOLS, sync);
+      Services.prefs.removeObserver("skein.ui.zen", sync);
+    });
     if (sidebarMain.updateComplete) {
       sidebarMain.updateComplete.then(apply);
     } else {
       apply();
     }
+  },
+
+  /** Publishes the page card's box as --skein-card-* so overlays (the floating
+   * address bar) centre on the page rather than on the whole window. */
+  _trackCard(win) {
+    const doc = win.document;
+    const card = doc.getElementById("tabbrowser-tabbox");
+    if (!card) {
+      return;
+    }
+    const root = doc.documentElement;
+    const update = () => {
+      const r = card.getBoundingClientRect();
+      if (r.width > 0) {
+        root.style.setProperty("--skein-card-x", `${Math.round(r.left)}px`);
+        root.style.setProperty("--skein-card-w", `${Math.round(r.width)}px`);
+      }
+    };
+    new win.ResizeObserver(update).observe(card);
+    win.addEventListener("resize", update);
+    win.addEventListener("transitionend", update);
+    update();
   },
 
   _layout(win, forceTop = false) {

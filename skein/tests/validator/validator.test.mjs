@@ -195,6 +195,10 @@ test("classifySelector", () => {
 test("prefs allowlist", () => {
   assert.equal(validatePrefs({ prefs: { "sidebar.verticalTabs": true } }).errors.length, 0);
   assert.equal(validatePrefs({ prefs: { "browser.uidensity": 1 } }).errors.length, 0);
+  for (const name of ["skein.ui.newTabTop", "skein.ui.sidebarTools", "skein.ui.spaceTint"]) {
+    assert.equal(validatePrefs({ prefs: { [name]: false } }).errors.length, 0, name);
+    assert.ok(validatePrefs({ prefs: { [name]: "yes" } }).errors.length, name);
+  }
   for (const [name, value] of [
     ["network.proxy.type", 1],
     ["network.proxy.http", "evil.example"],

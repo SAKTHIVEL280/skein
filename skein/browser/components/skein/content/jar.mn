@@ -10,3 +10,4 @@ browser.jar:
     content/browser/skein/empty.html
     content/browser/skein/empty.css
     content/browser/skein/empty.js
+    content/browser/skein/skein-glyph.svg
