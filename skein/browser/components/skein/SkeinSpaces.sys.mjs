@@ -430,6 +430,7 @@ export const SkeinSpaces = {
     this._syncVisibility(win);
     this._render(win);
     lazy.SkeinCustomization.onSpaceChanged(win);
+    win.dispatchEvent(new win.CustomEvent("SkeinSpaceChanged", { detail: { id } }));
   },
 
   switchToIndex(win, index) {
@@ -525,6 +526,12 @@ export const SkeinSpaces = {
         list.className = "skein-spaces-list";
         list.setAttribute("role", "tablist");
         list.setAttribute("aria-label", "Spaces");
+        const notes = doc.createXULElement("toolbarbutton");
+        notes.className = "skein-notes-button toolbarbutton-1";
+        notes.setAttribute("label", "Notes and tasks");
+        notes.setAttribute("tooltiptext", "Notes, tasks and focus (Ctrl+Alt+N)");
+        notes.addEventListener("command", () => doc.defaultView.SkeinNotesPanel?.toggle());
+        item.appendChild(notes);
         item.appendChild(list);
         const add = doc.createXULElement("toolbarbutton");
         add.className = "skein-space-add toolbarbutton-1";
@@ -759,6 +766,9 @@ export const SkeinSpaces = {
 
     popup.appendChild(doc.createXULElement("menuseparator"));
     add("Delete space", () => this.deleteSpace(space.id), this.spaces.length <= 1);
+    if (Services.prefs.getBoolPref("skein.ui.notes", true) && space.id === this.activeSpace(win)?.id) {
+      add("Notes and tasks", () => win.SkeinNotesPanel?.toggle(true));
+    }
     add("Manage spaces…", () => win.switchToTabHavingURI("about:skein#spaces", true));
     popup.addEventListener("popuphidden", event => {
       if (event.target === popup) {

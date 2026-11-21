@@ -14,9 +14,16 @@
  *    stray "New Tab" entry in the sidebar
  *  - Glance: open a link in a floating card from the link context menu;
  *    "Open as tab" keeps it, Esc or Close returns to the page
- *  - shortcuts (Ctrl+Alt+C compact, Ctrl+Alt+B sidebar, Ctrl+Alt+V split); Ctrl+Tab switching
- *    in recently-used order is a default pref (firefox-branding.js)
+ *  - notes, tasks and focus per space in a panel docked beside the page
+ *  - shortcuts (Ctrl+Alt+C compact, Ctrl+Alt+B sidebar, Ctrl+Alt+V split,
+ *    Ctrl+Alt+N notes); Ctrl+Tab switching in recently-used order is a
+ *    default pref (firefox-branding.js)
  */
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SkeinNotes: "moz-src:///browser/components/skein/SkeinNotes.sys.mjs",
+});
 
 const PREF_COMPACT = "skein.focus.compact";
 const PREF_FLOATING = "skein.focus.floatingNewTab";
@@ -26,6 +33,8 @@ const PREF_TOP_BAR = "skein.ui.topSearchBar";
 const PREF_VERTICAL = "sidebar.verticalTabs";
 const PREF_SIDEBAR_TOOLS = "skein.ui.sidebarTools";
 const PREF_MEDIA = "skein.ui.mediaControls";
+const PREF_NOTES = "skein.ui.notes";
+const NOTES_URL = "chrome://browser/content/skein/notes.html";
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
 
 const NEW_TAB_COMMANDS = new Set(["cmd_newNavigatorTab", "cmd_newNavigatorTabNoEvent"]);
@@ -68,6 +77,7 @@ export const SkeinFocus = {
     this._initEmptyState(win);
     this._initTopBar(win);
     this._initMedia(win);
+    this._initNotes(win);
     if (!Services.prefs.getBoolPref("skein.focus.toolbarOrder", false)) {
       Services.prefs.setBoolPref("skein.focus.toolbarOrder", true);
       const CUI = win.CustomizableUI;
@@ -286,6 +296,8 @@ export const SkeinFocus = {
       if (r.width > 0) {
         root.style.setProperty("--skein-card-x", `${Math.round(r.left)}px`);
         root.style.setProperty("--skein-card-w", `${Math.round(r.width)}px`);
+        root.style.setProperty("--skein-card-y", `${Math.round(r.top)}px`);
+        root.style.setProperty("--skein-card-h", `${Math.round(r.height)}px`);
       }
     };
     new win.ResizeObserver(update).observe(card);
@@ -324,6 +336,123 @@ export const SkeinFocus = {
     }
     win._skeinWidthObserver.disconnect();
     win._skeinWidthObserver.observe(inSidebar ? container : doc.querySelector("sidebar-main") || container);
+  },
+
+  /**
+   * Notes, tasks and focus for the active space, in a card that slides over
+   * the right side of the page (Ctrl+Alt+N, the notes button in the sidebar
+   * footer, or the space menu). The page itself is chrome://.../notes.html,
+   * loaded on first open. Data lives in SkeinNotes.
+   */
+  _initNotes(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    let panel = null;
+    let frame = null;
+    let returnFocus = null;
+    const build = () => {
+      panel = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+      panel.id = "skein-notes";
+      panel.setAttribute("role", "complementary");
+      panel.setAttribute("aria-label", "Notes and tasks");
+      frame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
+      frame.setAttribute("src", NOTES_URL);
+      frame.setAttribute("title", "Notes and tasks");
+      panel.appendChild(frame);
+      (doc.getElementById("browser") || doc.documentElement).appendChild(panel);
+    };
+    const page = () => frame?.contentWindow?.SkeinNotesPage;
+    // The iframe fires load for its initial about:blank too, so wait until
+    // notes.js has actually run.
+    const whenReady = fn => {
+      if (page()) {
+        fn(page());
+        return;
+      }
+      const onLoad = () => {
+        win.setTimeout(() => {
+          if (page()) {
+            frame.removeEventListener("load", onLoad, true);
+            fn(page());
+          }
+        }, 0);
+      };
+      frame.addEventListener("load", onLoad, true);
+    };
+    // Dock beside the page when the page keeps at least MIN_PAGE px;
+    // otherwise float over it.
+    const MIN_PAGE = 560;
+    const fit = () => {
+      const card = doc.getElementById("tabbrowser-tabbox");
+      if (!card || !root.hasAttribute("skein-notes-open")) {
+        return;
+      }
+      const panelW = parseFloat(win.getComputedStyle(root).getPropertyValue("--skein-notes-w")) || 340;
+      const full = card.parentElement.getBoundingClientRect().right - card.getBoundingClientRect().left - 8;
+      root.toggleAttribute("skein-notes-overlay", full - panelW - 16 < MIN_PAGE);
+    };
+    win.addEventListener("resize", fit);
+    const toggle = force => {
+      const open = force ?? !root.hasAttribute("skein-notes-open");
+      if (open && !Services.prefs.getBoolPref(PREF_NOTES, true)) {
+        return;
+      }
+      if (open === root.hasAttribute("skein-notes-open")) {
+        if (open) {
+          whenReady(p => p.focusInput());
+        }
+        return;
+      }
+      if (open) {
+        if (!panel) {
+          build();
+        }
+        returnFocus = doc.commandDispatcher.focusedElement;
+        root.removeAttribute("skein-notes-overlay");
+        root.setAttribute("skein-notes-open", "");
+        fit();
+        whenReady(p => {
+          p.renderAll();
+          p.focusInput();
+        });
+      } else {
+        root.removeAttribute("skein-notes-open");
+        if (panel?.contains(doc.commandDispatcher.focusedElement) || doc.activeElement === frame) {
+          (returnFocus?.isConnected ? returnFocus : win.gBrowser.selectedBrowser).focus();
+        }
+        returnFocus = null;
+      }
+      for (const b of doc.querySelectorAll(".skein-notes-button")) {
+        b.toggleAttribute("checked", open);
+      }
+    };
+    // A running focus session shows as a dot on the notes button, with the
+    // minutes left in its tooltip.
+    let sessionTimer = 0;
+    const showSession = () => {
+      win.clearTimeout(sessionTimer);
+      const session = lazy.SkeinNotes.session;
+      for (const b of doc.querySelectorAll(".skein-notes-button")) {
+        b.toggleAttribute("focus-running", !!session);
+        b.setAttribute(
+          "tooltiptext",
+          session ? `Focus: ${Math.max(1, Math.ceil((session.endsAt - Date.now()) / 60000))} min left (Ctrl+Alt+N)` : "Notes, tasks and focus (Ctrl+Alt+N)"
+        );
+      }
+      if (session) {
+        sessionTimer = win.setTimeout(showSession, 30_000);
+      }
+    };
+    Services.obs.addObserver(showSession, "skein-notes-changed");
+    win.addEventListener("unload", () => {
+      Services.obs.removeObserver(showSession, "skein-notes-changed");
+      win.clearTimeout(sessionTimer);
+    });
+    win.setTimeout(showSession, 0);
+    win.SkeinNotesPanel = { toggle, get open() { return root.hasAttribute("skein-notes-open"); }, get frame() { return frame; } };
+    const onPref = () => !Services.prefs.getBoolPref(PREF_NOTES, true) && toggle(false);
+    Services.prefs.addObserver(PREF_NOTES, onPref);
+    win.addEventListener("unload", () => Services.prefs.removeObserver(PREF_NOTES, onPref));
   },
 
   /**
@@ -603,6 +732,8 @@ export const SkeinFocus = {
         togglePref(PREF_HIDE_SIDEBAR);
       } else if (e.code === "KeyV") {
         this.toggleSplit(win);
+      } else if (e.code === "KeyN" && Services.prefs.getBoolPref(PREF_NOTES, true)) {
+        win.SkeinNotesPanel?.toggle();
       } else {
         return;
       }

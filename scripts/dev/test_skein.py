@@ -401,6 +401,88 @@ def main():
         """)
         check("app menu opens towards the page from the sidebar's ⋯ button", h["ok"], str(h))
 
+        # ------------------------------------------------- notes and tasks
+        spec = os.path.join(TMP, "spec.html")
+        open(spec, "w").write("<!doctype html><title>Spec page</title><p>spec")
+        h = b.chrome(SP + f"const SPEC_URL = {json.dumps('file://' + spec)};" + """
+          return new Promise(resolve => {
+            const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
+            const P = Services.scriptSecurityManager.getSystemPrincipal();
+            const home = SP.spaces[0];
+            SP.switchTo(window, home.id);
+            const page = gBrowser.addTab(SPEC_URL, { triggeringPrincipal: P });
+            gBrowser.selectedTab = page;
+            const out = {};
+            const key = () => window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyN", key: "n", ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
+            key();
+            out.opened = document.documentElement.hasAttribute("skein-notes-open");
+            const frame = window.SkeinNotesPanel.frame;
+            const go = async () => {
+              try {
+                const d = frame.contentDocument;
+                const w = frame.contentWindow;
+                const card = document.getElementById("tabbrowser-tabbox").getBoundingClientRect();
+                const panel = document.getElementById("skein-notes").getBoundingClientRect();
+                out.docked = innerWidth - card.left >= 560 + 356 ? !document.documentElement.hasAttribute("skein-notes-overlay") && panel.left >= card.right - 1 && panel.right <= innerWidth + 1 && Math.abs(panel.top - card.top) <= 1 : document.documentElement.hasAttribute("skein-notes-overlay") && panel.right <= card.right + 1;
+                out.focused = d.activeElement?.id;
+                const input = d.getElementById("add-input");
+                input.value = "Ship the notes panel";
+                d.getElementById("add-form").requestSubmit();
+                input.dispatchEvent(new w.ClipboardEvent("paste", { dataType: "text/plain", data: "- [ ] write docs\\n- [x] run tests\\n3. tag release", bubbles: true, cancelable: true }));
+                await new Promise(r => setTimeout(r, 300));
+                const note = d.getElementById("note");
+                note.value = "Remember: Windows check";
+                note.dispatchEvent(new w.Event("input"));
+                await new Promise(r => setTimeout(r, 500));
+                let data = await SkeinNotes.get(home.id);
+                out.tasks = data.tasks.map(t => t.text);
+                out.pastedDone = data.tasks.find(t => t.text === "run tests")?.done;
+                out.note = data.note;
+                out.rows = d.querySelectorAll("#tasks > li").length;
+                d.querySelector("#tasks > li .check").click();
+                await new Promise(r => setTimeout(r, 300));
+                out.doneShown = !d.getElementById("done-group").hidden && d.getElementById("done-count").textContent === "2";
+                out.addPageEnabled = !d.getElementById("add-page").disabled;
+                out.md = await SkeinNotes.markdown(home.id, home.name);
+                d.querySelector("#focus-idle [data-minutes='25']").click();
+                await new Promise(r => setTimeout(r, 300));
+                out.session = !d.getElementById("focus-running").hidden && /^2[45]:/.test(d.getElementById("focus-left").textContent);
+                d.getElementById("focus-stop").click();
+                await new Promise(r => setTimeout(r, 300));
+                out.stopped = d.getElementById("focus-running").hidden && !SkeinNotes.session;
+                const other = SP.createSpace("Notes test");
+                SP.switchTo(window, other.id);
+                await new Promise(r => setTimeout(r, 300));
+                out.perSpace = d.getElementById("space-name").textContent === "Notes test" && d.querySelectorAll("#tasks > li").length === 0 && d.getElementById("note").value === "";
+                SP.switchTo(window, home.id);
+                await new Promise(r => setTimeout(r, 300));
+                out.back = d.querySelectorAll("#tasks > li").length === out.rows - 1;
+                SP.deleteSpace(other.id);
+                d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+                out.escClosed = !document.documentElement.hasAttribute("skein-notes-open");
+                await SkeinNotes.flush();
+                out.saved = await IOUtils.exists(PathUtils.join(PathUtils.profileDir, "skein-notes.json"));
+                Services.prefs.setBoolPref("skein.ui.notes", false);
+                key();
+                await new Promise(r => setTimeout(r, 250));
+                out.prefOffClosed = !document.documentElement.hasAttribute("skein-notes-open");
+                out.prefOffButton = getComputedStyle(document.querySelector(".skein-notes-button")).display;
+                out.prefOff = out.prefOffClosed && out.prefOffButton === "none";
+                Services.prefs.clearUserPref("skein.ui.notes");
+                gBrowser.removeTab(page);
+              } catch (e) {
+                out.error = String(e) + " " + e.stack;
+              }
+              resolve(out);
+            };
+            setTimeout(() => (frame.contentWindow?.SkeinNotesPage ? go() : frame.addEventListener("load", () => setTimeout(go, 100), { once: true })), 400);
+          });
+        """)
+        check("notes: Ctrl+Alt+N opens a panel docked beside the page, focused on Add a task", h.get("opened") and h.get("docked") and h.get("focused") == "add-input", str(h))
+        check("notes: typed and pasted Markdown tasks, note autosave, done group, add-this-page", h.get("tasks") == ["Ship the notes panel", "write docs", "tag release", "run tests"] and h.get("pastedDone") is True and h.get("note") == "Remember: Windows check" and h.get("doneShown") and h.get("addPageEnabled"), str(h))
+        check("notes: copy as Markdown, focus session start/stop", "- [x] Ship the notes panel" in h.get("md", "") and "- [ ] write docs" in h.get("md", "") and "Remember: Windows check" in h.get("md", "") and h.get("session") and h.get("stopped"), str(h))
+        check("notes: each space has its own tasks and note; Esc closes; saved to the profile; pref turns it off", h.get("perSpace") and h.get("back") and h.get("escClosed") and h.get("saved") and h.get("prefOff"), str(h))
+
         # ------------------------------------------------- drag-hover switch
         h = b.chrome(SP + """
           return new Promise(resolve => {

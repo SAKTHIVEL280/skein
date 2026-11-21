@@ -1010,6 +1010,11 @@ tab-group[skein-space-hidden] {
     position: absolute;
     inset-inline-end: 0;
   }
+
+  .skein-notes-button {
+    position: absolute;
+    inset-inline-start: 0;
+  }
 }
 
 /* A space with an icon shows a monochrome line icon instead of the dot. */
@@ -1282,5 +1287,132 @@ tab-group[skein-space-hidden] {
 @media (prefers-reduced-motion: reduce) {
   #skein-media {
     animation: none;
+  }
+}
+
+/* Notes, tasks and focus: a card over the right side of the page. */
+.skein-notes-button {
+  list-style-image: url("chrome://global/skin/icons/tab-notes.svg");
+  opacity: 0.55;
+
+  &:hover,
+  &[checked] {
+    opacity: 1;
+  }
+
+  &[checked] > .toolbarbutton-icon {
+    background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
+  }
+
+  &[focus-running] {
+    opacity: 1;
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      inset-inline-end: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--skein-space-tint, AccentColor);
+      box-shadow: 0 0 0 1.5px var(--skein-zen-frame, Canvas);
+    }
+  }
+
+  > .toolbarbutton-icon {
+    width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+  }
+
+  > .toolbarbutton-text {
+    display: none;
+  }
+}
+
+@media not -moz-pref("skein.ui.notes") {
+  .skein-notes-button {
+    display: none;
+  }
+}
+
+/* The panel docks beside the page: the card narrows to make room, so
+ * nothing on the page is covered. */
+:root {
+  --skein-notes-w: 340px;
+}
+
+#tabbrowser-tabbox {
+  transition: margin-inline-end 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+:root[skein-notes-open]:not([skein-notes-overlay]) #tabbrowser-tabbox {
+  margin-inline-end: calc(var(--skein-notes-w) + 2 * var(--skein-zen-gap, 8px)) !important;
+}
+
+/* Too narrow to dock: float over the right side of the page instead. */
+:root[skein-notes-overlay] #skein-notes {
+  top: calc(var(--skein-card-y, 8px) + 8px);
+  left: calc(var(--skein-card-x, 0px) + var(--skein-card-w, 100vw) - var(--skein-notes-w) - 8px);
+  height: calc(var(--skein-card-h, 100vh) - 16px);
+  box-shadow:
+    0 12px 32px light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.5)),
+    0 2px 6px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.25));
+}
+
+#skein-notes {
+  position: fixed;
+  z-index: 40;
+  top: var(--skein-card-y, 8px);
+  left: calc(var(--skein-card-x, 0px) + var(--skein-card-w, 100vw) + var(--skein-zen-gap, 8px));
+  width: var(--skein-notes-w);
+  height: var(--skein-card-h, calc(100vh - 16px));
+  border-radius: var(--skein-zen-radius, 12px);
+  overflow: clip;
+  background-color: light-dark(#fcfcfd, #26262c);
+  color: light-dark(#15141a, #fbfbfe);
+  outline: 1px solid light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
+  outline-offset: -1px;
+  box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
+  opacity: 0;
+  translate: 16px 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms ease,
+    translate 260ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    visibility 0s linear 260ms;
+
+  > iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color-scheme: light dark;
+  }
+}
+
+:root[skein-notes-open] #skein-notes {
+  opacity: 1;
+  translate: 0 0;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 180ms ease,
+    translate 260ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tabbrowser-tabbox {
+    transition: none;
+  }
+
+  #skein-notes,
+  :root[skein-notes-open] #skein-notes {
+    translate: 0 0;
+    transition: opacity 120ms ease, visibility 0s;
   }
 }

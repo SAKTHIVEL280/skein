@@ -12,6 +12,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SkeinCustomization: "moz-src:///browser/components/skein/SkeinCustomization.sys.mjs",
   SkeinFocus: "moz-src:///browser/components/skein/SkeinFocus.sys.mjs",
+  SkeinNotes: "moz-src:///browser/components/skein/SkeinNotes.sys.mjs",
   SkeinPrivacy: "moz-src:///browser/components/skein/SkeinPrivacy.sys.mjs",
   SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
 });
@@ -41,6 +42,7 @@ export const SkeinGlue = {
     );
     guard("privacy init", () => lazy.SkeinPrivacy.browserFirstWindowReady());
     guard("customization init", () => lazy.SkeinCustomization.browserFirstWindowReady());
+    guard("notes init", () => lazy.SkeinNotes.ready().catch(e => console.error("Skein: notes", e)));
   },
 
   browserWindowDelayedStartup(win) {

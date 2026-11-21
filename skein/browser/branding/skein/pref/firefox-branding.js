@@ -118,6 +118,7 @@ pref("skein.ui.newTabTop", true);
 pref("skein.ui.sidebarTools", false);
 pref("skein.ui.spaceTint", true);
 pref("skein.ui.mediaControls", true);
+pref("skein.ui.notes", true);
 // Settings: no "new look" promo banner.
 pref("browser.settings-redesign.promo.dismissed", true);
 // Settings: no "Firefox Labs" pane.

@@ -49,6 +49,10 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 - Privacy mode with proxy kill switch and Tor hand-off.
 - The window frame takes a faint tint of the active space's colour
   (`skein.ui.spaceTint`), so you always know where you are.
+- Notes, tasks and focus time per space in a panel docked beside the page
+  (`Ctrl+Alt+N`), with Markdown paste and export; Zen has no equivalent.
+- A skill manager in `about:skein`: per-skill switch, files and validator
+  errors with file and line.
 - Glance and split view use framed cards; Settings shows no promo banner,
   mascot or Labs pane.
 

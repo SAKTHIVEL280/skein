@@ -11,6 +11,7 @@ MOZ_SRC_FILES += [
     "SkeinGlanceChild.sys.mjs",
     "SkeinGlanceParent.sys.mjs",
     "SkeinGlue.sys.mjs",
+    "SkeinNotes.sys.mjs",
     "SkeinPrivacy.sys.mjs",
     "SkeinSpaces.sys.mjs",
     "SkeinSurface.sys.mjs",

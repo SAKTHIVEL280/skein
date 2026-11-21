@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+  <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:; object-src 'none'" />
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Notes</title>
+    <link rel="stylesheet" href="chrome://global/skin/in-content/common.css" />
+    <link rel="stylesheet" href="chrome://browser/content/skein/notes.css" />
+    <script defer="defer" src="chrome://browser/content/skein/notes.js"></script>
+  </head>
+  <body>
+    <header>
+      <span id="space-dot" aria-hidden="true"></span>
+      <h1 id="space-name">Space</h1>
+      <button id="copy-button" class="icon copy" title="Copy tasks and note as Markdown" aria-label="Copy as Markdown"></button>
+      <button id="close-button" class="icon close" title="Close (Ctrl+Alt+N)" aria-label="Close"></button>
+    </header>
+
+    <main>
+      <section id="focus" aria-label="Focus">
+        <div id="focus-idle" class="focus-row">
+          <span class="section-label">Focus</span>
+          <span class="grow"></span>
+          <button class="pill" data-minutes="25">25 min</button>
+          <button class="pill" data-minutes="50">50 min</button>
+        </div>
+        <div id="focus-running" class="focus-row" hidden>
+          <span id="focus-ring" aria-hidden="true"></span>
+          <span id="focus-left">25:00</span>
+          <span class="sub" id="focus-of">of 25 min</span>
+          <span class="grow"></span>
+          <button class="pill" id="focus-stop">Stop</button>
+        </div>
+        <div id="focus-stats">
+          <p class="sub" id="focus-today"></p>
+          <div id="focus-week" role="img"></div>
+        </div>
+      </section>
+
+      <section id="tasks-section" aria-labelledby="tasks-title">
+        <h2 id="tasks-title" class="section-label">Tasks <span id="tasks-count"></span></h2>
+        <form id="add-form" autocomplete="off">
+          <input id="add-input" type="text" maxlength="500" placeholder="Add a task" aria-label="New task" />
+          <button id="add-page" type="button" class="icon link" title="Add this page as a task" aria-label="Add this page as a task"></button>
+        </form>
+        <ul id="tasks" class="tasks"></ul>
+        <div id="done-group" hidden>
+          <div class="done-head">
+            <button id="done-toggle" class="disclosure" aria-expanded="false">Done <span id="done-count"></span></button>
+            <span class="grow"></span>
+            <button id="clear-done" class="link-button">Clear</button>
+          </div>
+          <ul id="done" class="tasks" hidden></ul>
+        </div>
+      </section>
+
+      <section id="note-section" aria-labelledby="note-title">
+        <h2 id="note-title" class="section-label">Note</h2>
+        <textarea id="note" spellcheck="true" placeholder="Anything for this space. Saved as you type."></textarea>
+      </section>
+    </main>
+  </body>
+</html>

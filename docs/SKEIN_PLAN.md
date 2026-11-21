@@ -240,7 +240,7 @@ Because Skein is a fork, every upstream Firefox update is merged by the maintain
 - Optional later: an MCP server so agents can call Skein safely instead of editing files directly **[VERIFY feasibility]**.
 
 **Phase 3: polish and launch (months 4 to 6)**
-- Notes/tasks/focus, skill manager UI (skill manager done: `about:skein` → Skills).
+- Notes/tasks/focus, skill manager UI. Both done: notes panel (`Ctrl+Alt+N`) and `about:skein` → Skills.
 - Public alpha, security review, honest documentation of risks.
 - Open-source hygiene: README, CONTRIBUTING, `SECURITY.md` with a vulnerability disclosure process, issue templates, and a clear statement of supported platforms and update policy.
 - Windows installer (unsigned until a certificate is funded; see risks); macOS and Linux packaging follow.
