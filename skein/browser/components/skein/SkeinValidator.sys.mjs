@@ -27,13 +27,31 @@ export const LIMITS = {
 };
 
 const SKILL_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
-const TOUCHES = ["css", "layout", "prefs", "keybindings"];
+const TOUCHES = ["css", "layout", "prefs", "keybindings", "widgets"];
 const SKILL_FILES = {
   css: "chrome.css",
   layout: "layout.json",
   prefs: "prefs.json",
   keybindings: "keybindings.json",
+  widgets: "widgets.json",
 };
+
+/**
+ * Home page widgets (widgets.json). Declarative only: Skein renders each type
+ * itself with text nodes, so a widget can never run script, load remote
+ * content or inject markup.
+ */
+export const WIDGET_TYPES = {
+  text: { text: "text" },
+  list: { items: "strings" },
+  links: { links: "links" },
+  clock: { timeZone: "zone" },
+  countdown: { date: "date" },
+  quote: { text: "text", author: "short" },
+};
+const WIDGET_COMMON = new Set(["id", "type", "title", "size", "accent"]);
+const WIDGET_SIZES = ["small", "medium", "wide"];
+const WIDGET_LIMITS = { perSkill: 12, title: 80, text: 4000, short: 120, items: 50, item: 300, links: 24 };
 
 /**
  * Security UI. A rule that names any of these may only set properties from
@@ -332,6 +350,13 @@ export const ALLOWED_PREFS = {
   "skein.ui.spaceTint": "boolean",
   "skein.ui.mediaControls": "boolean",
   "skein.ui.notes": "boolean",
+  "skein.ui.motion": ["smooth", "snappy", "off"],
+  "skein.ui.revealDelay": [0, 2000],
+  "skein.ui.homeButton": "boolean",
+  "skein.home.clock": "boolean",
+  "skein.home.tasks": "boolean",
+  "skein.home.note": "boolean",
+  "skein.home.focus": "boolean",
   "skein.focus.compact": "boolean",
   "skein.focus.sidebarHidden": "boolean",
   "skein.focus.floatingNewTab": "boolean",
@@ -1203,6 +1228,114 @@ export function validateKeybindings(obj) {
   return { errors, bindings };
 }
 
+function validateWidgetField(kind, value, where) {
+  const L = WIDGET_LIMITS;
+  switch (kind) {
+    case "text":
+      return typeof value === "string" && value.length <= L.text ? null : `${where} must be text of at most ${L.text} characters.`;
+    case "short":
+      return typeof value === "string" && value.length <= L.short ? null : `${where} must be text of at most ${L.short} characters.`;
+    case "strings":
+      return Array.isArray(value) && value.length && value.length <= L.items && value.every(v => typeof v === "string" && v.length <= L.item)
+        ? null
+        : `${where} must be a list of 1 to ${L.items} strings of at most ${L.item} characters.`;
+    case "links":
+      if (!Array.isArray(value) || !value.length || value.length > L.links) {
+        return `${where} must be a list of 1 to ${L.links} links.`;
+      }
+      for (const link of value) {
+        if (!isPlainObject(link) || typeof link.label !== "string" || !link.label || link.label.length > L.title || typeof link.url !== "string") {
+          return `Each link needs a "label" (at most ${L.title} characters) and a "url".`;
+        }
+        const extra = Object.keys(link).filter(k => !["label", "url"].includes(k));
+        if (extra.length) {
+          return `Unknown key "${extra[0]}" in a link.`;
+        }
+        let url;
+        try {
+          url = new URL(link.url);
+        } catch (e) {
+          return `"${link.url.slice(0, 80)}" is not a valid URL.`;
+        }
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+          return `Link "${link.label}" must be a plain http(s) URL.`;
+        }
+      }
+      return null;
+    case "zone":
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: value });
+        return typeof value === "string" ? null : `${where} must be a time zone name.`;
+      } catch (e) {
+        return `${where} "${String(value).slice(0, 40)}" is not a known time zone (use names like "Asia/Kolkata").`;
+      }
+    case "date":
+      return typeof value === "string" && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(value) && !isNaN(new Date(value))
+        ? null
+        : `${where} must be a date like "2026-12-31" or "2026-12-31T18:00".`;
+  }
+  return `${where} is not supported.`;
+}
+
+function validateWidgets(obj) {
+  const errors = [];
+  const widgets = [];
+  if (!isPlainObject(obj) || !Array.isArray(obj.widgets) || Object.keys(obj).some(k => k !== "widgets")) {
+    return { errors: [{ code: "widgets-shape", message: 'widgets.json must be {"widgets": [...]}.' }], widgets };
+  }
+  if (obj.widgets.length > WIDGET_LIMITS.perSkill) {
+    return { errors: [{ code: "widgets-shape", message: `At most ${WIDGET_LIMITS.perSkill} widgets per skill.` }], widgets };
+  }
+  const ids = new Set();
+  for (const w of obj.widgets) {
+    if (!isPlainObject(w) || typeof w.type !== "string" || !Object.hasOwn(WIDGET_TYPES, w.type)) {
+      errors.push({ code: "widgets-type", message: `Each widget needs a "type": one of ${Object.keys(WIDGET_TYPES).join(", ")}.` });
+      continue;
+    }
+    const fields = WIDGET_TYPES[w.type];
+    const name = typeof w.id === "string" ? w.id : "?";
+    if (typeof w.id !== "string" || !SKILL_ID_RE.test(w.id) || ids.has(w.id)) {
+      errors.push({ code: "widgets-id", message: `Widget "${name}": "id" must be unique, lowercase letters, digits and dashes.` });
+      continue;
+    }
+    ids.add(w.id);
+    let bad = null;
+    for (const key of Object.keys(w)) {
+      if (!WIDGET_COMMON.has(key) && !Object.hasOwn(fields, key)) {
+        bad = `Widget "${name}": unknown key "${key}" for type ${w.type}.`;
+        break;
+      }
+    }
+    if (!bad && w.title !== undefined && (typeof w.title !== "string" || w.title.length > WIDGET_LIMITS.title)) {
+      bad = `Widget "${name}": "title" must be text of at most ${WIDGET_LIMITS.title} characters.`;
+    }
+    if (!bad && w.size !== undefined && !WIDGET_SIZES.includes(w.size)) {
+      bad = `Widget "${name}": "size" must be one of ${WIDGET_SIZES.join(", ")}.`;
+    }
+    if (!bad && w.accent !== undefined && (typeof w.accent !== "string" || !/^#[0-9a-fA-F]{6}$/.test(w.accent))) {
+      bad = `Widget "${name}": "accent" must be a colour like "#3b82f6".`;
+    }
+    if (!bad) {
+      for (const [key, kind] of Object.entries(fields)) {
+        const optional = (w.type === "clock" && key === "timeZone") || (w.type === "quote" && key === "author");
+        if (w[key] === undefined && optional) {
+          continue;
+        }
+        bad = validateWidgetField(kind, w[key], `Widget "${name}": "${key}"`);
+        if (bad) {
+          break;
+        }
+      }
+    }
+    if (bad) {
+      errors.push({ code: "widgets-field", message: bad });
+      continue;
+    }
+    widgets.push(JSON.parse(JSON.stringify(w)));
+  }
+  return { errors, widgets };
+}
+
 function validateSkillManifest(obj, id) {
   const errors = [];
   if (!isPlainObject(obj)) {
@@ -1263,8 +1396,8 @@ export function validateBundle(files, options = {}) {
   const map = files instanceof Map ? files : new Map(Object.entries(files));
   const errors = [];
   const warnings = [];
-  const resolved = { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], skills: {} };
-  const fail = () => ({ ok: false, errors, warnings, resolved: { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], skills: {} } });
+  const resolved = { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], widgets: [], skills: {} };
+  const fail = () => ({ ok: false, errors, warnings, resolved: { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], widgets: [], skills: {} } });
 
   for (const path of map.keys()) {
     if (path.includes("\\") || path.startsWith("/") || path.split("/").includes("..")) {
@@ -1429,6 +1562,17 @@ export function validateBundle(files, options = {}) {
         }
         resolved.keybindings.push(...res.bindings);
         skill.keybindings = res.bindings;
+      }
+    }
+    if (touches.has("widgets") && map.has(dir + SKILL_FILES.widgets)) {
+      const obj = parseJson(map.get(dir + SKILL_FILES.widgets), errors, dir + SKILL_FILES.widgets);
+      if (obj !== undefined) {
+        const res = validateWidgets(obj);
+        for (const e of res.errors) {
+          errors.push({ file: dir + SKILL_FILES.widgets, ...e });
+        }
+        resolved.widgets.push(...res.widgets.map(w => ({ ...w, skill: id })));
+        skill.widgets = res.widgets;
       }
     }
     resolved.skills[id] = skill;

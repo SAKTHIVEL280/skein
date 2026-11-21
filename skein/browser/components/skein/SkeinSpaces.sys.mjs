@@ -526,6 +526,15 @@ export const SkeinSpaces = {
         list.className = "skein-spaces-list";
         list.setAttribute("role", "tablist");
         list.setAttribute("aria-label", "Spaces");
+        const home = doc.createXULElement("toolbarbutton");
+        home.className = "skein-home-button toolbarbutton-1";
+        home.setAttribute("label", "Home");
+        home.setAttribute("tooltiptext", "Home: notes, tasks and widgets for this space");
+        home.addEventListener("command", () => {
+          const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
+          SkeinFocus.goHome(doc.defaultView);
+        });
+        item.appendChild(home);
         const notes = doc.createXULElement("toolbarbutton");
         notes.className = "skein-notes-button toolbarbutton-1";
         notes.setAttribute("label", "Notes and tasks");

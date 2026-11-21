@@ -2,20 +2,42 @@
 <!-- This Source Code Form is subject to the terms of the Mozilla Public
    - License, v. 2.0. If a copy of the MPL was not distributed with this
    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src chrome:; style-src chrome: 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome: moz-icon: data:">
   <meta name="color-scheme" content="light dark">
   <title> </title>
   <link rel="stylesheet" href="chrome://browser/content/skein/empty.css">
-  <script src="chrome://browser/content/skein/empty.js"></script>
+  <script defer src="chrome://browser/content/skein/empty.js"></script>
 </head>
 <body>
   <main>
-    <img src="chrome://branding/content/about-logo.svg" alt="" width="72" height="72">
-    <p class="title">Nothing open</p>
-    <button id="new-tab" type="button">New tab <kbd>Ctrl</kbd><kbd>T</kbd></button>
+    <header id="hero">
+      <div id="clock" class="clock" aria-live="off"></div>
+      <div class="date"><span id="date"></span><span id="space-sep"> · </span><span id="space-name"></span></div>
+    </header>
+
+    <section id="grid" class="grid" aria-label="Widgets"></section>
+
+    <footer class="actions">
+      <button id="new-tab" type="button">New tab <kbd>Ctrl</kbd><kbd>T</kbd></button>
+      <button id="add-widget" type="button" aria-haspopup="true" aria-expanded="false">Widgets</button>
+    </footer>
+
+    <div id="widget-menu" class="menu" hidden>
+      <p class="menu-label">On this page</p>
+      <label><input type="checkbox" data-pref="skein.home.clock"> Clock</label>
+      <label><input type="checkbox" data-pref="skein.home.tasks"> Tasks</label>
+      <label><input type="checkbox" data-pref="skein.home.note"> Note</label>
+      <label><input type="checkbox" data-pref="skein.home.focus"> Focus</label>
+      <p class="menu-label">Made by your agent</p>
+      <p class="menu-hint">Ask your coding agent for any widget: links, lists, clocks, countdowns, quotes. Skein checks it before it appears here.</p>
+      <div class="prompt">
+        <code id="agent-prompt">use /skein to add a home widget with links to my team's docs</code>
+        <button id="copy-prompt" type="button">Copy</button>
+      </div>
+    </div>
   </main>
 </body>
 </html>

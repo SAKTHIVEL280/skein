@@ -23,6 +23,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SkeinNotes: "moz-src:///browser/components/skein/SkeinNotes.sys.mjs",
+  SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
 });
 
 const PREF_COMPACT = "skein.focus.compact";
@@ -35,6 +36,7 @@ const PREF_SIDEBAR_TOOLS = "skein.ui.sidebarTools";
 const PREF_MEDIA = "skein.ui.mediaControls";
 const PREF_NOTES = "skein.ui.notes";
 const NOTES_URL = "chrome://browser/content/skein/notes.html";
+const MEDIA_ATTRS = new Set(["label", "image", "muted", "soundplaying", "activemedia-blocked", "selected"]);
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
 
 const NEW_TAB_COMMANDS = new Set(["cmd_newNavigatorTab", "cmd_newNavigatorTabNoEvent"]);
@@ -78,6 +80,8 @@ export const SkeinFocus = {
     this._initTopBar(win);
     this._initMedia(win);
     this._initNotes(win);
+    this._holdSidebar(win);
+    this._initMotion(win);
     if (!Services.prefs.getBoolPref("skein.focus.toolbarOrder", false)) {
       Services.prefs.setBoolPref("skein.focus.toolbarOrder", true);
       const CUI = win.CustomizableUI;
@@ -95,6 +99,14 @@ export const SkeinFocus = {
     }
     win.addEventListener("command", e => this._onCommand(win, e), true);
     win.addEventListener("keydown", e => this._onKey(win, e), true);
+    // A sidebar collapsed to icons (an earlier narrow drag, saved in the
+    // session) does not fit the Zen layout: expand it again.
+    win.setTimeout(() => {
+      const state = win.SidebarController?._state;
+      if (Services.prefs.getBoolPref("skein.ui.zen", true) && Services.prefs.getBoolPref(PREF_VERTICAL, false) && state && !state.launcherExpanded) {
+        state.launcherExpanded = true;
+      }
+    }, 0);
   },
 
   /**
@@ -291,19 +303,34 @@ export const SkeinFocus = {
       return;
     }
     const root = doc.documentElement;
-    const update = () => {
+    // Batched to one write per frame, and only for values that changed: a
+    // custom property set on the root restyles the whole chrome.
+    const last = {};
+    let queued = false;
+    const write = () => {
+      queued = false;
       const r = card.getBoundingClientRect();
-      if (r.width > 0) {
-        root.style.setProperty("--skein-card-x", `${Math.round(r.left)}px`);
-        root.style.setProperty("--skein-card-w", `${Math.round(r.width)}px`);
-        root.style.setProperty("--skein-card-y", `${Math.round(r.top)}px`);
-        root.style.setProperty("--skein-card-h", `${Math.round(r.height)}px`);
+      if (!(r.width > 0)) {
+        return;
+      }
+      const next = { x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top), h: Math.round(r.height) };
+      for (const [k, v] of Object.entries(next)) {
+        if (last[k] !== v) {
+          last[k] = v;
+          root.style.setProperty(`--skein-card-${k}`, `${v}px`);
+        }
+      }
+    };
+    const update = () => {
+      if (!queued) {
+        queued = true;
+        win.requestAnimationFrame(write);
       }
     };
     new win.ResizeObserver(update).observe(card);
     win.addEventListener("resize", update);
-    win.addEventListener("transitionend", update);
-    update();
+    win.addEventListener("transitionend", e => e.target === card && update());
+    write();
   },
 
   _layout(win, forceTop = false) {
@@ -326,16 +353,107 @@ export const SkeinFocus = {
     }
     doc.documentElement.toggleAttribute("skein-sidebar-toolbar", inSidebar);
     if (!win._skeinWidthObserver) {
-      const root = doc.documentElement;
+      // The width lives on the sidebar element itself (only it uses it), so a
+      // resize restyles the sidebar, not the whole chrome; one write a frame.
+      let pending = null;
       win._skeinWidthObserver = new win.ResizeObserver(entries => {
-        const w = Math.round(entries[0].borderBoxSize?.[0]?.inlineSize || entries[0].target.getBoundingClientRect().width);
-        if (w > 40) {
-          root.style.setProperty("--skein-sidebar-w", `${w}px`);
+        const target = entries[0].target;
+        const w = Math.round(entries[0].borderBoxSize?.[0]?.inlineSize || target.getBoundingClientRect().width);
+        if (w <= 40) {
+          return;
         }
+        if (!pending) {
+          win.requestAnimationFrame(() => {
+            if (pending.target.style.getPropertyValue("--skein-sidebar-w") !== `${pending.w}px`) {
+              pending.target.style.setProperty("--skein-sidebar-w", `${pending.w}px`);
+            }
+            pending = null;
+          });
+        }
+        pending = { target, w };
       });
+      // No easing while the splitter is dragged: the page follows the pointer.
+      const splitter = doc.getElementById("sidebar-launcher-splitter");
+      if (splitter) {
+        new win.MutationObserver(() =>
+          doc.documentElement.toggleAttribute("skein-resizing", splitter.getAttribute("state") === "dragging")
+        ).observe(splitter, { attributes: true, attributeFilter: ["state"] });
+      }
     }
     win._skeinWidthObserver.disconnect();
     win._skeinWidthObserver.observe(inSidebar ? container : doc.querySelector("sidebar-main") || container);
+  },
+
+  /**
+   * A hidden (compact) sidebar slides away when the pointer leaves it. A
+   * context menu or popup opened from it takes the pointer, so keep the
+   * sidebar out while any such popup is open (space menu, tab menu, folder
+   * menu, rename prompts' anchors...).
+   */
+  _holdSidebar(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const held = new Set();
+    const inSidebar = node => {
+      const container = doc.getElementById("sidebar-container");
+      for (let n = node; n; n = n.parentNode || n.host) {
+        if (n === container) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const update = () => root.toggleAttribute("skein-sidebar-held", held.size > 0);
+    win.addEventListener(
+      "popupshown",
+      e => {
+        const popup = e.target;
+        if (popup.localName === "tooltip") {
+          return;
+        }
+        const from = popup.triggerNode || popup.anchorNode || doc.popupNode;
+        if (from && inSidebar(from)) {
+          held.add(popup);
+          update();
+        }
+      },
+      true
+    );
+    win.addEventListener(
+      "popuphidden",
+      e => {
+        held.delete(e.target);
+        for (const popup of held) {
+          if (!popup.isConnected || !["open", "showing"].includes(popup.state)) {
+            held.delete(popup);
+          }
+        }
+        update();
+      },
+      true
+    );
+  },
+
+  /** skein.ui.motion (smooth | snappy | off) scales every Skein transition;
+   * skein.ui.revealDelay is how long a hidden sidebar or top bar waits
+   * before sliding away once the pointer leaves. */
+  _initMotion(win) {
+    const root = win.document.documentElement;
+    const apply = () => {
+      const motion = Services.prefs.getStringPref("skein.ui.motion", "smooth");
+      const scale = motion === "off" ? 0 : motion === "snappy" ? 0.6 : 1;
+      const delay = Math.min(2000, Math.max(0, Services.prefs.getIntPref("skein.ui.revealDelay", 200)));
+      root.style.setProperty("--skein-motion", String(scale));
+      root.style.setProperty("--skein-reveal-delay", `${delay}ms`);
+      root.toggleAttribute("skein-motion-off", scale === 0);
+    };
+    apply();
+    Services.prefs.addObserver("skein.ui.motion", apply);
+    Services.prefs.addObserver("skein.ui.revealDelay", apply);
+    win.addEventListener("unload", () => {
+      Services.prefs.removeObserver("skein.ui.motion", apply);
+      Services.prefs.removeObserver("skein.ui.revealDelay", apply);
+    });
   },
 
   /**
@@ -549,12 +667,13 @@ export const SkeinFocus = {
       try {
         host = current.linkedBrowser.currentURI.host;
       } catch (e) {}
-      title.textContent = meta.title || current.label;
-      sub.textContent = meta.artist || host;
-      card.title = `${title.textContent}${sub.textContent ? " · " + sub.textContent : ""}`;
+      const set = (node, key, value) => node[key] !== value && (node[key] = value);
+      set(title, "textContent", meta.title || current.label);
+      set(sub, "textContent", meta.artist || host);
+      set(card, "title", `${title.textContent}${sub.textContent ? " · " + sub.textContent : ""}`);
       const favicon = current.getAttribute("image");
-      icon.hidden = !favicon;
-      if (favicon) {
+      set(icon, "hidden", !favicon);
+      if (favicon && icon.getAttribute("src") !== favicon) {
         icon.src = favicon;
       }
       const playing = controller.isPlaying || controller.playbackState === "playing";
@@ -590,7 +709,7 @@ export const SkeinFocus = {
       if (changed.includes("soundplaying") && tab.hasAttribute("soundplaying") && tab !== current) {
         adopt(tab);
       }
-      if (tab === current || changed.includes("soundplaying")) {
+      if (changed.includes("soundplaying") || (tab === current && changed.some(c => MEDIA_ATTRS.has(c)))) {
         render();
       }
     });
@@ -640,7 +759,14 @@ export const SkeinFocus = {
     add("skein-win-max", "Maximize", toggleMaximize);
     add("skein-win-close", "Close window", e => win.BrowserCommands.tryToCloseWindow(e));
     bar.append(drag, buttons);
-    doc.documentElement.append(bar);
+    // A sibling just before the toolbox, so the bookmarks bar can reveal
+    // with it in compact mode (#skein-topbar:hover + #navigator-toolbox).
+    const toolbox = doc.getElementById("navigator-toolbox");
+    if (toolbox) {
+      toolbox.before(bar);
+    } else {
+      doc.documentElement.append(bar);
+    }
   },
 
   _initEmptyState(win) {
@@ -690,6 +816,22 @@ export const SkeinFocus = {
         }
       }, 0);
     });
+  },
+
+  /** Home button: show the space's Home page (the empty page), reusing one
+   * that is already open in this space. */
+  goHome(win) {
+    const gBrowser = win.gBrowser;
+    if (gBrowser.selectedTab.hasAttribute("skein-empty")) {
+      return gBrowser.selectedTab;
+    }
+    const spaces = lazy.SkeinSpaces;
+    const space = spaces.activeSpace(win);
+    const existing = gBrowser.tabs.find(t => t.hasAttribute("skein-empty") && !t.closing && (!space || spaces._tabSpace(win, t) === space.id));
+    const tab = existing || (space ? spaces._placeholderTab(win, space.id) : gBrowser.addTrustedTab(EMPTY_URL));
+    tab.setAttribute("skein-empty", "true");
+    gBrowser.selectedTab = tab;
+    return tab;
   },
 
   _makeEmpty(win, tab) {

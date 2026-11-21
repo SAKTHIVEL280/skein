@@ -51,6 +51,10 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
   (`skein.ui.spaceTint`), so you always know where you are.
 - Notes, tasks and focus time per space in a panel docked beside the page
   (`Ctrl+Alt+N`), with Markdown paste and export; Zen has no equivalent.
+- A Home page per space with built-in and agent-made widgets (validated
+  data, never code).
+- `skein.ui.motion` and `skein.ui.revealDelay` tune or switch off every
+  animation.
 - A skill manager in `about:skein`: per-skill switch, files and validator
   errors with file and line.
 - Glance and split view use framed cards; Settings shows no promo banner,

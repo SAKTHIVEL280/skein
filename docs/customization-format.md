@@ -28,6 +28,7 @@ custom/
       layout.json            structured layout choices             (touches: layout)
       prefs.json             allowlisted interface preferences     (touches: prefs)
       keybindings.json       shortcuts for Skein commands          (touches: keybindings)
+      widgets.json           widgets for the space's Home page     (touches: widgets)
       assets/                images / woff2 fonts used by chrome.css
       README.md              optional, ignored
 ```
@@ -106,6 +107,13 @@ Skein's own interface switches, all settable from a skill:
 | `skein.ui.spaceTint` | true / false | true | Tint the window frame with the active space's colour |
 | `skein.ui.mediaControls` | true / false | true | Media controls at the bottom of the sidebar while a background tab plays |
 | `skein.ui.notes` | true / false | true | Notes, tasks and focus panel (Ctrl+Alt+N) and its sidebar button |
+| `skein.ui.homeButton` | true / false | true | Home button in the sidebar footer |
+| `skein.ui.motion` | `"smooth"` / `"snappy"` / `"off"` | `"smooth"` | Speed of every Skein slide and fade; `off` turns them all off |
+| `skein.ui.revealDelay` | 0 to 2000 (ms) | 200 | How long a hidden sidebar or top bar waits before sliding away when the pointer leaves |
+| `skein.home.clock` | true / false | true | Clock and date on the Home page |
+| `skein.home.tasks` | true / false | true | The space's tasks on the Home page |
+| `skein.home.note` | true / false | true | The space's note on the Home page |
+| `skein.home.focus` | true / false | true | Focus time and sessions on the Home page |
 | `skein.focus.compact` | true / false | false | Compact mode: sidebar slides away, returns at the left edge |
 | `skein.focus.sidebarHidden` | true / false | false | Hide only the sidebar; it glides back when the pointer reaches its edge. In the Zen layout, `layout.tabs.expanded: false` turns on compact mode, and Firefox's own `expand-on-hover` is switched off because it fights Skein's hover |
 | `skein.focus.floatingNewTab` | true / false | true | New tab floats the address bar instead of opening a page |
@@ -122,6 +130,35 @@ Commands: `skein:next-space`, `skein:previous-space`, `skein:new-space`,
 `skein:space-1` … `skein:space-9`, `skein:toggle-vertical-tabs`,
 `skein:toggle-sidebar`, `skein:open-settings`, `skein:rollback`.
 A binding needs at least one of `accel`, `alt`, `control`, `meta` (function keys excepted).
+
+### widgets.json
+
+Widgets for the Home page (the Home button in the sidebar footer, and what an
+empty space shows). They are data, not code: Skein renders each type itself
+with plain text, so a widget cannot run script, load remote content or inject
+markup. Widgets follow `skein.json`'s per-space rules like everything else.
+
+```json
+{ "widgets": [
+  { "id": "docs", "type": "links", "title": "Docs", "size": "wide",
+    "links": [ { "label": "MDN", "url": "https://developer.mozilla.org/" } ] },
+  { "id": "tokyo", "type": "clock", "title": "Tokyo", "timeZone": "Asia/Tokyo" },
+  { "id": "launch", "type": "countdown", "title": "Launch", "date": "2026-12-31", "accent": "#3b82f6" }
+] }
+```
+
+| Type | Fields |
+|---|---|
+| `text` | `text` (up to 4000 characters, newlines kept) |
+| `list` | `items`: 1 to 50 strings |
+| `links` | `links`: 1 to 24 `{ "label", "url" }`, http and https only, no user:password |
+| `clock` | `timeZone` (IANA name, optional: local time) |
+| `countdown` | `date`: `"YYYY-MM-DD"` or `"YYYY-MM-DDTHH:MM"` |
+| `quote` | `text`, optional `author` |
+
+Every widget needs a unique lowercase `id` and a `type`. Optional on all:
+`title` (80 characters), `size` (`small`, `medium`, `wide`), `accent`
+(`#rrggbb`). At most 12 widgets per skill. Unknown keys are rejected.
 
 ### chrome.css
 

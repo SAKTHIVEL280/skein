@@ -361,3 +361,46 @@ test("reference skills in examples/ are valid", async () => {
   const res = validateBundle({ ...files, "skein.json": JSON.stringify({ formatVersion: 1, enabled: all }) });
   assert.equal(res.ok, true, JSON.stringify(res.errors));
 });
+
+test("widgets: declarative home widgets are accepted and resolved", () => {
+  const widgets = {
+    widgets: [
+      { id: "standup", type: "list", title: "Standup", items: ["Ship notes", "Review PR"] },
+      { id: "docs", type: "links", title: "Docs", links: [{ label: "MDN", url: "https://developer.mozilla.org/" }], size: "wide", accent: "#3b82f6" },
+      { id: "tokyo", type: "clock", title: "Tokyo", timeZone: "Asia/Tokyo" },
+      { id: "launch", type: "countdown", title: "Launch", date: "2026-12-31" },
+      { id: "hello", type: "text", text: "Plain text, never HTML <b>." },
+      { id: "q", type: "quote", text: "Make it work, then make it good." },
+    ],
+  };
+  const files = {
+    "skein.json": JSON.stringify({ formatVersion: 1, enabled: ["home"] }),
+    ...skill("home", ["widgets"], { "widgets.json": JSON.stringify(widgets) }),
+  };
+  const res = validateBundle(files);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.resolved.widgets.length, 6);
+  assert.equal(res.resolved.widgets[0].skill, "home");
+});
+
+test("widgets: scripts, remote markup and bad values are rejected", () => {
+  const reject = (w, code = "widgets-field") => {
+    const files = {
+      "skein.json": JSON.stringify({ formatVersion: 1, enabled: ["home"] }),
+      ...skill("home", ["widgets"], { "widgets.json": JSON.stringify({ widgets: [w] }) }),
+    };
+    const res = validateBundle(files);
+    assert.equal(res.ok, false, `expected rejection: ${JSON.stringify(w)}`);
+    assert.ok(res.errors.some(e => e.code === code), JSON.stringify(res.errors));
+  };
+  reject({ id: "x", type: "html", html: "<script>alert(1)</script>" }, "widgets-type");
+  reject({ id: "x", type: "text", text: "hi", html: "<b>" });
+  reject({ id: "x", type: "links", links: [{ label: "evil", url: "javascript:alert(1)" }] });
+  reject({ id: "x", type: "links", links: [{ label: "file", url: "file:///etc/passwd" }] });
+  reject({ id: "x", type: "links", links: [{ label: "creds", url: "https://user:pw@example.com/" }] });
+  reject({ id: "x", type: "clock", timeZone: "Mars/Olympus" });
+  reject({ id: "x", type: "countdown", date: "next friday" });
+  reject({ id: "x", type: "text", text: "a".repeat(5000) });
+  reject({ id: "x", type: "text", text: "hi", accent: "red; background: url(x)" });
+  reject({ id: "Bad Id", type: "text", text: "hi" }, "widgets-id");
+});

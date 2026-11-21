@@ -483,6 +483,80 @@ def main():
         check("notes: copy as Markdown, focus session start/stop", "- [x] Ship the notes panel" in h.get("md", "") and "- [ ] write docs" in h.get("md", "") and "Remember: Windows check" in h.get("md", "") and h.get("session") and h.get("stopped"), str(h))
         check("notes: each space has its own tasks and note; Esc closes; saved to the profile; pref turns it off", h.get("perSpace") and h.get("back") and h.get("escClosed") and h.get("saved") and h.get("prefOff"), str(h))
 
+        # --------------------------------------------------- home + widgets
+        before = json.load(open(os.path.join(CUSTOM, "skein.json")))["enabled"]
+        skill("homewidgets", ["widgets"], widgets_json=json.dumps({"widgets": [
+            {"id": "docs", "type": "links", "title": "Docs", "links": [{"label": "MDN", "url": "https://developer.mozilla.org/"}]},
+            {"id": "tokyo", "type": "clock", "title": "Tokyo", "timeZone": "Asia/Tokyo"},
+            {"id": "evil", "type": "text", "text": "<img src=x onerror=alert(1)>"}]}))
+        enable("homewidgets")
+        st = status(b, "ok")
+        check("home: a widgets.json skill is accepted", st and st["state"] == "ok" and st["enabled"] == ["homewidgets"], str(st))
+        h = b.chrome("""
+          return new Promise(resolve => {
+            document.querySelector(".skein-home-button").doCommand();
+            const tab = gBrowser.selectedTab;
+            const wait = (pred, then, n = 0) => (pred() || n > 60 ? then() : setTimeout(() => wait(pred, then, n + 1), 100));
+            wait(() => tab.linkedBrowser.contentDocument?.querySelectorAll(".card").length >= 6, () => {
+              const d = tab.linkedBrowser.contentDocument;
+              const out = {
+                empty: tab.hasAttribute("skein-empty"),
+                url: tab.linkedBrowser.currentURI.spec,
+                cards: [...d.querySelectorAll(".card")].map(c => c.dataset.widget),
+                clock: d.getElementById("clock").textContent.length > 0,
+                evilIsText: d.querySelector("[data-widget='evil'] .text")?.textContent.includes("<img") && !d.querySelector("[data-widget='evil'] img"),
+                link: d.querySelector("[data-widget='docs'] a")?.getAttribute("href"),
+              };
+              Services.prefs.setBoolPref("skein.home.focus", false);
+              setTimeout(() => {
+                out.focusHidden = !d.querySelector("[data-widget='focus']");
+                Services.prefs.clearUserPref("skein.home.focus");
+                document.querySelector(".skein-home-button").doCommand();
+                out.reused = gBrowser.selectedTab === tab;
+                resolve(out);
+              }, 300);
+            });
+          });
+        """)
+        check("home: the Home button opens the space's Home with tasks, note, focus and clock", h["empty"] and h["url"].endswith("/skein/empty.html") and h["cards"][:3] == ["tasks", "note", "focus"] and h["clock"] and h["reused"], str(h))
+        check("home: agent widgets from widgets.json render as plain text and links; built-ins can be switched off", h["cards"][3:] == ["docs", "tokyo", "evil"] and h["evilIsText"] and h["link"] == "https://developer.mozilla.org/" and h["focusHidden"], str(h))
+        enable(*before)
+        status(b, "ok")
+
+        # ------------------------------------ compact: menus keep the sidebar
+        h = b.chrome("""
+          return new Promise(resolve => {
+            Services.prefs.setBoolPref("skein.focus.compact", true);
+            setTimeout(() => {
+              const header = document.getElementById("skein-space-header");
+              header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+              setTimeout(() => {
+                const open = [...document.querySelectorAll("menupopup, panel")].filter(p => p.state === "open");
+              const popup = open[0];
+                const out = { popup: !!popup, held: document.documentElement.hasAttribute("skein-sidebar-held") };
+                const bar = document.getElementById("skein-topbar");
+                const card = document.getElementById("tabbrowser-tabbox").getBoundingClientRect();
+                const r = bar.getBoundingClientRect();
+                out.barOnCard = Math.abs(r.left - card.left) <= 1 && Math.abs(r.width - card.width) <= 1;
+                out.barUnderSidebar = Number(getComputedStyle(bar).zIndex) < Number(getComputedStyle(document.getElementById("sidebar-container")).zIndex);
+                out.barBeforeToolbox = bar.nextElementSibling?.id === "navigator-toolbox";
+                open.forEach(p => p.hidePopup());
+                setTimeout(() => {
+                  out.released = !document.documentElement.hasAttribute("skein-sidebar-held");
+                  Services.prefs.setStringPref("skein.ui.motion", "off");
+                  out.motionOff = document.documentElement.hasAttribute("skein-motion-off") && document.documentElement.style.getPropertyValue("--skein-motion") === "0";
+                  Services.prefs.clearUserPref("skein.ui.motion");
+                  Services.prefs.setBoolPref("skein.focus.compact", false);
+                  resolve(out);
+                }, 300);
+              }, 500);
+            }, 600);
+          });
+        """)
+        check("compact: a menu opened from the sidebar keeps it out until the menu closes", h["popup"] and h["held"] and h["released"], str(h))
+        check("top bar spans the page card, under the sidebar, with the bookmarks bar after it", h["barOnCard"] and h["barUnderSidebar"] and h["barBeforeToolbox"], str(h))
+        check("motion: skein.ui.motion = off turns every Skein animation off", h["motionOff"], str(h))
+
         # ------------------------------------------------- drag-hover switch
         h = b.chrome(SP + """
           return new Promise(resolve => {

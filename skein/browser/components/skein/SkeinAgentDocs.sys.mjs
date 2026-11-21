@@ -82,7 +82,7 @@ Surface version ${SURFACE_VERSION}, Skein base ${BASE_VERSION}.
 
    \`touches\` must list exactly the files you ship:
    \`css\` -> chrome.css, \`layout\` -> layout.json, \`prefs\` -> prefs.json,
-   \`keybindings\` -> keybindings.json.
+   \`keybindings\` -> keybindings.json, \`widgets\` -> widgets.json.
 3. Add the id to \`"enabled"\` in \`skein.json\` (later skills win):
 
        { "formatVersion": 1, "enabled": ["<id>"],
@@ -181,11 +181,38 @@ Commands: ${[...ALLOWED_COMMANDS].map(c => `\`${c}\``).join(", ")}.
 Modifiers: accel (Ctrl, or Cmd on macOS), shift, alt, control, meta. A binding
 needs at least one modifier other than shift, unless the key is F1-F24.
 
+## Home page widgets: widgets.json
+
+Each space has a Home page (the Home button in the sidebar footer, or what a
+space shows when nothing is open). A skill can add widgets to it. Widgets are
+data, not code: Skein draws them itself, so there is no HTML, CSS or script.
+
+    { "widgets": [
+      { "id": "team-docs", "type": "links", "title": "Docs",
+        "links": [ { "label": "MDN", "url": "https://developer.mozilla.org/" } ] },
+      { "id": "tokyo", "type": "clock", "title": "Tokyo office", "timeZone": "Asia/Tokyo" },
+      { "id": "launch", "type": "countdown", "title": "Launch", "date": "2026-12-31" },
+      { "id": "standup", "type": "list", "title": "Standup", "items": ["one", "two"] },
+      { "id": "motto", "type": "quote", "text": "Ship small.", "author": "Team" },
+      { "id": "readme", "type": "text", "title": "Read me", "text": "Plain text, newlines kept." }
+    ] }
+
+Types and their fields: \`text\` (text), \`list\` (items: up to 50 strings),
+\`links\` (links: up to 24 of {label, url}, http and https only), \`clock\`
+(timeZone, an IANA name; optional), \`countdown\` (date: "YYYY-MM-DD" or
+"YYYY-MM-DDTHH:MM"), \`quote\` (text, optional author). Every widget needs a
+unique lowercase \`id\` and a \`type\`; \`title\`, \`size\` ("small", "medium",
+"wide") and \`accent\` ("#rrggbb") are optional. At most 12 widgets per skill.
+Widgets follow the space rules in skein.json like everything else. Built-in
+widgets are switched with the prefs skein.home.clock, skein.home.tasks,
+skein.home.note and skein.home.focus.
+
 ## What not to promise the user
 
 - Customizations never apply in private or Privacy-mode windows.
 - A space is a way to organize tabs. It is not a privacy or security boundary.
 - You cannot add scripts, extensions, toolbar buttons or new behaviour here.
+  Home widgets are limited to the types above.
 `;
   },
 };

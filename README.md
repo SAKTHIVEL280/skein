@@ -84,6 +84,17 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   small card above the space icons shows what is playing, with previous,
   play/pause, next and mute; click the title to go to the tab
   (`skein.ui.mediaControls`).
+- Home (the house button in the sidebar footer, and what an empty space
+  shows): a clock, the space's tasks, note and focus time, plus widgets your
+  agent makes. Ask it, for example, "use /skein to add a home widget with
+  links to my team's docs"; widgets are plain data (links, lists, clocks,
+  countdowns, quotes, text) that Skein validates and draws itself, never
+  code. Choose what shows with the Widgets button on the page.
+- Motion: `skein.ui.motion` (`smooth`, `snappy`, `off`) sets the speed of
+  every slide and fade; `skein.ui.revealDelay` sets how long a hidden sidebar
+  or top bar lingers. Menus opened from a hidden sidebar keep it out until
+  they close. The top bar and the compact bookmarks bar span the page only and
+  slide in under the sidebar.
 - Notes, tasks and focus (`Ctrl+Alt+N`, the notes button in the sidebar
   footer, or the space menu): each space gets its own task list and note in a
   panel docked beside the page (it floats over the page in narrow windows).

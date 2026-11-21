@@ -266,14 +266,25 @@ tab-group[skein-space-hidden] {
 
 /* Focus: compact mode. Sidebar and toolbar slide in from the window edges. */
 
+:root {
+  --skein-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --skein-motion: 1;
+  --skein-reveal-delay: 200ms;
+}
+
+/* Bars that slide down from the top edge span the page card only, so they
+ * never cover the sidebar, and they sit under it when it glides out. */
 :root[skein-compact]:not([inFullscreen], [customizing]) {
   #navigator-toolbox {
     position: fixed;
-    inset-inline: 0;
+    left: var(--skein-card-x, 0px);
+    width: var(--skein-card-w, 100vw);
     top: 0;
-    z-index: 10;
+    z-index: 9;
     translate: 0 calc(-100% + 6px);
-    transition: translate 180ms ease, box-shadow 180ms ease;
+    transition:
+      translate calc(var(--skein-motion) * 240ms) var(--skein-ease) var(--skein-reveal-delay),
+      box-shadow calc(var(--skein-motion) * 240ms) ease var(--skein-reveal-delay);
     background-color: var(--skein-zen-frame, var(--toolbar-bgcolor));
     border-radius: 0 0 10px 10px;
 
@@ -282,6 +293,28 @@ tab-group[skein-space-hidden] {
     &:has([open]) {
       translate: 0 0;
       box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
+      transition-delay: 0ms;
+    }
+  }
+
+  /* With the top bar on, the bookmarks bar comes down under it. */
+  @media -moz-pref("skein.ui.topBar") {
+    #skein-topbar + #navigator-toolbox {
+      top: 34px;
+      translate: 0 calc(-100% - 34px);
+    }
+
+    #skein-topbar:hover + #navigator-toolbox {
+      translate: 0 0;
+      box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
+      transition-delay: 0ms;
+    }
+
+    #skein-topbar:has(+ #navigator-toolbox:is(:hover, :focus-within, :has([open]))) {
+      translate: 0 0;
+      opacity: 1;
+      border-radius: 0;
+      transition-delay: 0ms;
     }
   }
 
@@ -301,11 +334,9 @@ tab-group[skein-space-hidden] {
  * SkeinFocus (--skein-sidebar-w). */
 :root[skein-sidebar-toolbar] #sidebar-container,
 :root:not([skein-sidebar-toolbar]) sidebar-main {
-  --skein-ease: cubic-bezier(0.32, 0.72, 0, 1);
   transition:
-    margin-inline-start 320ms var(--skein-ease),
-    translate 280ms var(--skein-ease),
-    box-shadow 280ms ease;
+    margin-inline-start calc(var(--skein-motion) * 300ms) var(--skein-ease),
+    translate calc(var(--skein-motion) * 260ms) var(--skein-ease);
 }
 
 :root:is([skein-compact], [skein-sidebar-hidden]):not([inFullscreen], [customizing]) {
@@ -317,16 +348,34 @@ tab-group[skein-space-hidden] {
     border-start-end-radius: 12px;
     border-end-end-radius: 12px;
     transition:
-      margin-inline-start 320ms var(--skein-ease),
-      translate 280ms var(--skein-ease) 180ms,
-      box-shadow 280ms ease 180ms;
+      margin-inline-start calc(var(--skein-motion) * 300ms) var(--skein-ease),
+      translate calc(var(--skein-motion) * 260ms) var(--skein-ease) var(--skein-reveal-delay);
+
+    /* The reveal shadow is drawn once and faded: animating a 40px blur
+     * itself would re-rasterize it every frame over the page. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      box-shadow: rgba(0, 0, 0, 0.28) 0 12px 40px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity calc(var(--skein-motion) * 200ms) ease var(--skein-reveal-delay);
+    }
 
     &:hover,
     &:focus-within,
-    &:has([open], [panelopen]) {
+    &:has([open], [panelopen]),
+    :root[skein-sidebar-held] & {
       translate: calc(var(--skein-sidebar-w, 260px) - 8px) 0;
-      box-shadow: rgba(0, 0, 0, 0.28) 0 12px 40px;
       transition-delay: 0ms;
+
+      &::before {
+        opacity: 1;
+        transition-delay: 0ms;
+      }
     }
 
     /* Sidebar on the right: mirror everything. */
@@ -337,7 +386,8 @@ tab-group[skein-space-hidden] {
 
       &:hover,
       &:focus-within,
-      &:has([open], [panelopen]) {
+      &:has([open], [panelopen]),
+      :root[skein-sidebar-held] & {
         translate: calc(-1 * var(--skein-sidebar-w, 260px) + 8px) 0;
       }
     }
@@ -347,9 +397,9 @@ tab-group[skein-space-hidden] {
 :root[skein-sidebar-toolbar] #sidebar-container[sidebar-positionend],
 :root:not([skein-sidebar-toolbar]) sidebar-main[sidebar-positionend] {
   transition:
-    margin-inline-end 320ms var(--skein-ease),
-    translate 280ms var(--skein-ease),
-    box-shadow 280ms ease;
+    margin-inline-end calc(var(--skein-motion) * 300ms) var(--skein-ease),
+    translate calc(var(--skein-motion) * 260ms) var(--skein-ease),
+    box-shadow calc(var(--skein-motion) * 260ms) ease;
 }
 
 /* Zen-style top-left controls: menu (three dots) then the sidebar toggle. */
@@ -774,8 +824,9 @@ tab-group[skein-space-hidden] {
 #skein-topbar {
   position: fixed;
   top: 0;
-  inset-inline: 0;
-  z-index: 60;
+  left: var(--skein-card-x, 0px);
+  width: var(--skein-card-w, 100vw);
+  z-index: 10;
   height: 34px;
   display: flex;
   align-items: center;
@@ -786,14 +837,14 @@ tab-group[skein-space-hidden] {
   border-end-start-radius: 12px;
   border-end-end-radius: 12px;
   transition:
-    translate 240ms cubic-bezier(0.32, 0.72, 0, 1) 300ms,
-    opacity 160ms ease 360ms,
-    box-shadow 240ms ease 300ms;
+    translate calc(var(--skein-motion) * 240ms) var(--skein-ease) var(--skein-reveal-delay),
+    opacity calc(var(--skein-motion) * 160ms) ease calc(var(--skein-reveal-delay) + 60ms),
+    box-shadow calc(var(--skein-motion) * 240ms) ease var(--skein-reveal-delay);
 
   &:hover {
     translate: 0 0;
     opacity: 1;
-    transition-delay: 60ms;
+    transition-delay: 40ms;
     box-shadow: rgba(0, 0, 0, 0.22) 0 8px 28px;
   }
 
@@ -931,7 +982,8 @@ tab-group[skein-space-hidden] {
   transition: opacity 160ms ease;
 }
 
-:root:is([skein-compact], [skein-sidebar-hidden]) :is(#sidebar-container, sidebar-main):is(:hover, :focus-within)::after {
+:root:is([skein-compact], [skein-sidebar-hidden]) :is(#sidebar-container, sidebar-main):is(:hover, :focus-within)::after,
+:root[skein-sidebar-held] :is(#sidebar-container, sidebar-main)::after {
   opacity: 0;
 }
 
@@ -1001,7 +1053,7 @@ tab-group[skein-space-hidden] {
   }
 
   .skein-spaces-list {
-    max-width: calc(100% - 72px);
+    max-width: calc(100% - 128px);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -1011,8 +1063,19 @@ tab-group[skein-space-hidden] {
     inset-inline-end: 0;
   }
 
+  .skein-home-button {
+    position: absolute;
+    inset-inline-start: 0;
+  }
+
   .skein-notes-button {
     position: absolute;
+    inset-inline-start: 30px;
+  }
+}
+
+@media not -moz-pref("skein.ui.homeButton") {
+  :root[skein-sidebar-toolbar][skein-hide-tools] .skein-notes-button {
     inset-inline-start: 0;
   }
 }
@@ -1290,6 +1353,30 @@ tab-group[skein-space-hidden] {
   }
 }
 
+.skein-home-button {
+  list-style-image: url("chrome://browser/skin/home.svg");
+  opacity: 0.55;
+
+  &:hover {
+    opacity: 1;
+  }
+
+  > .toolbarbutton-icon {
+    width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+  }
+
+  > .toolbarbutton-text {
+    display: none;
+  }
+}
+
+@media not -moz-pref("skein.ui.homeButton") {
+  .skein-home-button {
+    display: none;
+  }
+}
+
 /* Notes, tasks and focus: a card over the right side of the page. */
 .skein-notes-button {
   list-style-image: url("chrome://global/skin/icons/tab-notes.svg");
@@ -1344,7 +1431,7 @@ tab-group[skein-space-hidden] {
 }
 
 #tabbrowser-tabbox {
-  transition: margin-inline-end 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: margin-inline-end calc(var(--skein-motion) * 260ms) var(--skein-ease);
 }
 
 :root[skein-notes-open]:not([skein-notes-overlay]) #tabbrowser-tabbox {
@@ -1380,9 +1467,9 @@ tab-group[skein-space-hidden] {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 180ms ease,
-    translate 260ms cubic-bezier(0.2, 0.9, 0.3, 1),
-    visibility 0s linear 260ms;
+    opacity calc(var(--skein-motion) * 180ms) ease,
+    translate calc(var(--skein-motion) * 260ms) var(--skein-ease),
+    visibility 0s linear calc(var(--skein-motion) * 260ms);
 
   > iframe {
     display: block;
@@ -1400,8 +1487,8 @@ tab-group[skein-space-hidden] {
   visibility: visible;
   pointer-events: auto;
   transition:
-    opacity 180ms ease,
-    translate 260ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    opacity calc(var(--skein-motion) * 180ms) ease,
+    translate calc(var(--skein-motion) * 260ms) var(--skein-ease),
     visibility 0s;
 }
 
@@ -1415,4 +1502,53 @@ tab-group[skein-space-hidden] {
     translate: 0 0;
     transition: opacity 120ms ease, visibility 0s;
   }
+}
+
+/* skein.ui.motion = off: no slides or fades anywhere in Skein's chrome. */
+:root[skein-motion-off] {
+  :is(#sidebar-container, sidebar-main, #skein-topbar, #navigator-toolbox, #tabbrowser-tabbox, #skein-notes, #skein-media, #skein-space-header, .skein-space-button, #tabbrowser-tabpanels, .tabbrowser-tab),
+  :is(#sidebar-container, sidebar-main, #skein-topbar, #navigator-toolbox, #skein-notes, #skein-media, #tabbrowser-tabpanels) * {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation: none !important;
+  }
+}
+
+/* Easier to reach: the hidden top bar's sliver fills the whole gap above
+ * the page card (never the page itself). Both slide on their own compositor
+ * layer, so revealing them does not repaint the page. */
+:root:is([skein-compact], [skein-sidebar-hidden]):not([inFullscreen], [customizing]) :is(:root[skein-sidebar-toolbar] #sidebar-container, :root:not([skein-sidebar-toolbar]) sidebar-main) {
+  will-change: translate;
+}
+
+#skein-topbar {
+  will-change: translate;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: max(0px, calc(var(--skein-card-y, 8px) - 5px));
+  }
+}
+
+/* Sidebar resizing: in the Zen layout the sidebar stays between 180px and
+ * 520px wide, so dragging it narrow never collapses it to Firefox's icon
+ * strip (which the footer, space header and Essentials do not support).
+ * Nothing eases while the splitter is dragged. */
+@media -moz-pref("skein.ui.zen") {
+  :root[skein-sidebar-toolbar] sidebar-main {
+    min-width: 180px !important;
+    max-width: 520px !important;
+  }
+}
+
+:root[skein-resizing] :is(#sidebar-container, sidebar-main, #tabbrowser-tabbox, #skein-notes, #skein-topbar, #navigator-toolbox, #skein-media) {
+  transition: none !important;
+}
+
+/* A hidden sidebar is not resizable; its splitter would float in the page. */
+:root:is([skein-compact], [skein-sidebar-hidden]):not([customizing]) #sidebar-launcher-splitter {
+  display: none;
 }

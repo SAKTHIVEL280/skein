@@ -44,7 +44,7 @@ const ASSET_MIME = {
   jpeg: "image/jpeg",
   woff2: "font/woff2",
 };
-const TEXT_FILE_RE = /(^|\/)(skein\.json|skill\.json|chrome\.css|layout\.json|prefs\.json|keybindings\.json)$/;
+const TEXT_FILE_RE = /(^|\/)(skein\.json|skill\.json|chrome\.css|layout\.json|prefs\.json|keybindings\.json|widgets\.json)$/;
 
 /**
  * Elements checked after every apply. "hit" additionally requires that
@@ -577,6 +577,14 @@ export const SkeinCustomization = {
     return this._resolvedCache.get(key);
   },
 
+  /** Validated home widgets for the window's active space (agent-made). */
+  homeWidgets(win) {
+    if (!this._appliedFiles || this.safeMode) {
+      return [];
+    }
+    return (this._resolvedFor(lazy.SkeinSpaces.activeSpaceName(win))?.widgets || []).map(w => ({ ...w }));
+  },
+
   /** Called by SkeinSpaces when a window switches space. */
   onSpaceChanged(win) {
     if (!this._initialized || !this._appliedFiles) {
@@ -902,7 +910,7 @@ export const SkeinCustomization = {
           hit = hit.containingShadowRoot.host;
         }
         if (target.exact ? hit !== el : !hit || !(el.contains(hit) || (target.selector === "#urlbar" && hit.closest?.("#urlbar")))) {
-          return "covered by another element";
+          return `covered by another element${hit?.id ? ` (#${hit.id})` : hit ? ` (${hit.localName})` : ""}`;
         }
       }
     }

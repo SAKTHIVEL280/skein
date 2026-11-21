@@ -119,6 +119,13 @@ pref("skein.ui.sidebarTools", false);
 pref("skein.ui.spaceTint", true);
 pref("skein.ui.mediaControls", true);
 pref("skein.ui.notes", true);
+pref("skein.ui.motion", "smooth");
+pref("skein.ui.revealDelay", 200);
+pref("skein.ui.homeButton", true);
+pref("skein.home.clock", true);
+pref("skein.home.tasks", true);
+pref("skein.home.note", true);
+pref("skein.home.focus", true);
 // Settings: no "new look" promo banner.
 pref("browser.settings-redesign.promo.dismissed", true);
 // Settings: no "Firefox Labs" pane.
