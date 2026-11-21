@@ -104,6 +104,7 @@ Skein's own interface switches, all settable from a skill:
 | `skein.ui.newTabTop` | true / false | true | New Tab at the top of the tab list (Zen) instead of after the tabs |
 | `skein.ui.sidebarTools` | true / false | false | Show history, bookmarks and settings buttons at the bottom of the sidebar |
 | `skein.ui.spaceTint` | true / false | true | Tint the window frame with the active space's colour |
+| `skein.ui.mediaControls` | true / false | true | Media controls at the bottom of the sidebar while a background tab plays |
 | `skein.focus.compact` | true / false | false | Compact mode: sidebar slides away, returns at the left edge |
 | `skein.focus.sidebarHidden` | true / false | false | Hide only the sidebar; it glides back when the pointer reaches its edge. In the Zen layout, `layout.tabs.expanded: false` turns on compact mode, and Firefox's own `expand-on-hover` is switched off because it fights Skein's hover |
 | `skein.focus.floatingNewTab` | true / false | true | New tab floats the address bar instead of opening a page |

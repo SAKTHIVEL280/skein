@@ -47,6 +47,7 @@ const COLOR_VALUES = {
 
 const TAB_DROP_TYPE = "application/x-moz-tabbrowser-tab";
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
+const HOVER_SWITCH_MS = 550;
 const UC = "resource://usercontext-content/";
 /** Monochrome line icons a space may use instead of its colour dot. */
 export const SPACE_ICONS = {
@@ -590,16 +591,42 @@ export const SkeinSpaces = {
       const tab = dt.mozGetDataAt(TAB_DROP_TYPE, 0);
       return tab && win.gBrowser.tabs.includes(tab) ? tab : null;
     };
+    // Holding a dragged tab over another space switches to it and brings the
+    // tab along, so it can be dropped anywhere in that space's list (Zen).
+    let hoverTimer = 0;
+    const cancelHover = () => {
+      win.clearTimeout(hoverTimer);
+      hoverTimer = 0;
+    };
     target.addEventListener("dragover", event => {
-      if (draggedTab(event)) {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        target.setAttribute("skein-tab-dragover", "true");
+      const tab = draggedTab(event);
+      if (!tab) {
+        return;
+      }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      target.setAttribute("skein-tab-dragover", "true");
+      if (spaceId && !hoverTimer && spaceId !== this.activeSpace(win).id) {
+        hoverTimer = win.setTimeout(() => {
+          hoverTimer = 0;
+          if (target.hasAttribute("skein-tab-dragover") && !tab.closing) {
+            const wasSelected = tab.selected;
+            this.switchTo(win, spaceId);
+            this.dropTabsOnSpace(win, tab, spaceId);
+            if (wasSelected) {
+              win.gBrowser.selectedTab = tab;
+            }
+          }
+        }, HOVER_SWITCH_MS);
       }
     });
-    target.addEventListener("dragleave", () => target.removeAttribute("skein-tab-dragover"));
+    target.addEventListener("dragleave", () => {
+      target.removeAttribute("skein-tab-dragover");
+      cancelHover();
+    });
     target.addEventListener("drop", event => {
       target.removeAttribute("skein-tab-dragover");
+      cancelHover();
       const tab = draggedTab(event);
       if (!tab) {
         return;

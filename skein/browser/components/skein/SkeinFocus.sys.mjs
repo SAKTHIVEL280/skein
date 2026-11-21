@@ -25,6 +25,7 @@ const PREF_HIDE_SIDEBAR = "skein.focus.sidebarHidden";
 const PREF_TOP_BAR = "skein.ui.topSearchBar";
 const PREF_VERTICAL = "sidebar.verticalTabs";
 const PREF_SIDEBAR_TOOLS = "skein.ui.sidebarTools";
+const PREF_MEDIA = "skein.ui.mediaControls";
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
 
 const NEW_TAB_COMMANDS = new Set(["cmd_newNavigatorTab", "cmd_newNavigatorTabNoEvent"]);
@@ -66,6 +67,7 @@ export const SkeinFocus = {
     this._initLayout(win);
     this._initEmptyState(win);
     this._initTopBar(win);
+    this._initMedia(win);
     if (!Services.prefs.getBoolPref("skein.focus.toolbarOrder", false)) {
       Services.prefs.setBoolPref("skein.focus.toolbarOrder", true);
       const CUI = win.CustomizableUI;
@@ -203,6 +205,29 @@ export const SkeinFocus = {
     this._layout(win);
     this._styleSidebarMain(win);
     this._trackCard(win);
+    this._alignAppMenu(win);
+  },
+
+  /** The app menu opens to the left of its button, which is right for a
+   * button at the right of a toolbar. In the sidebar the button sits at the
+   * left edge, so the menu would open off the window: open it rightwards. */
+  _alignAppMenu(win) {
+    const PanelUI = win.PanelUI;
+    if (!PanelUI || PanelUI._skeinAligned) {
+      return;
+    }
+    PanelUI._skeinAligned = true;
+    const show = PanelUI.show;
+    PanelUI.show = function (...args) {
+      const button = win.document.getElementById("PanelUI-menu-button");
+      const panel = win.document.getElementById("appMenu-popup");
+      if (button && panel) {
+        const r = button.getBoundingClientRect();
+        const leftHalf = r.width && r.left + r.width / 2 < win.innerWidth / 2;
+        panel.setAttribute("position", leftHalf ? "bottomleft topleft" : "bottomright topright");
+      }
+      return show.apply(this, args);
+    };
   },
 
   /** sidebar-main's shadow DOM is out of reach of browser CSS: adopt a sheet
@@ -299,6 +324,157 @@ export const SkeinFocus = {
     }
     win._skeinWidthObserver.disconnect();
     win._skeinWidthObserver.observe(inSidebar ? container : doc.querySelector("sidebar-main") || container);
+  },
+
+  /**
+   * Media controls at the bottom of the sidebar, like Zen's: when a tab you
+   * are not looking at plays audio or video, a small card shows what is
+   * playing with previous / play-pause / next / mute. Click the title to go
+   * to the tab. skein.ui.mediaControls turns it off.
+   */
+  _initMedia(win) {
+    const doc = win.document;
+    const gBrowser = win.gBrowser;
+    const H = tag => doc.createElementNS("http://www.w3.org/1999/xhtml", tag);
+    const card = H("div");
+    card.id = "skein-media";
+    card.hidden = true;
+    const icon = H("img");
+    icon.className = "skein-media-icon";
+    icon.alt = "";
+    const text = H("button");
+    text.className = "skein-media-text";
+    const title = H("span");
+    title.className = "skein-media-title";
+    const sub = H("span");
+    sub.className = "skein-media-sub";
+    text.append(title, sub);
+    const buttons = H("div");
+    buttons.className = "skein-media-buttons";
+    const button = (cls, label) => {
+      const b = H("button");
+      b.className = cls;
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      buttons.append(b);
+      return b;
+    };
+    const prev = button("skein-media-prev", "Previous");
+    const play = button("skein-media-play", "Play or pause");
+    const next = button("skein-media-next", "Next");
+    const mute = button("skein-media-mute", "Mute");
+    card.append(icon, text, buttons);
+
+    const place = () => {
+      const sidebarMain = doc.querySelector("#sidebar-container > sidebar-main");
+      if (sidebarMain && card.previousElementSibling !== sidebarMain) {
+        sidebarMain.after(card);
+      }
+    };
+    place();
+
+    const controllerOf = tab => {
+      try {
+        return tab?.linkedBrowser?.browsingContext?.mediaController || null;
+      } catch (e) {
+        return null;
+      }
+    };
+    let current = null;
+    let listening = null;
+    const events = ["playbackstatechange", "metadatachange", "supportedkeyschange", "deactivated"];
+    const onControllerEvent = e => {
+      if (e.type === "deactivated") {
+        current = null;
+      }
+      render();
+    };
+    const adopt = tab => {
+      if (listening) {
+        events.forEach(t => listening.removeEventListener(t, onControllerEvent));
+      }
+      current = tab;
+      listening = controllerOf(tab);
+      listening && events.forEach(t => listening.addEventListener(t, onControllerEvent));
+    };
+    const render = () => {
+      place();
+      const controller = controllerOf(current);
+      const show =
+        Services.prefs.getBoolPref(PREF_MEDIA, true) &&
+        !!current &&
+        current.isConnected &&
+        !current.closing &&
+        !current.selected &&
+        !!controller?.isActive;
+      card.hidden = !show;
+      doc.documentElement.toggleAttribute("skein-media", show);
+      if (!show) {
+        return;
+      }
+      let meta = {};
+      try {
+        meta = controller.getMetadata() || {};
+      } catch (e) {}
+      let host = "";
+      try {
+        host = current.linkedBrowser.currentURI.host;
+      } catch (e) {}
+      title.textContent = meta.title || current.label;
+      sub.textContent = meta.artist || host;
+      card.title = `${title.textContent}${sub.textContent ? " · " + sub.textContent : ""}`;
+      const favicon = current.getAttribute("image");
+      icon.hidden = !favicon;
+      if (favicon) {
+        icon.src = favicon;
+      }
+      const playing = controller.isPlaying || controller.playbackState === "playing";
+      card.toggleAttribute("playing", playing);
+      play.title = playing ? "Pause" : "Play";
+      play.setAttribute("aria-label", play.title);
+      const keys = controller.supportedKeys || [];
+      prev.hidden = !keys.includes("previoustrack");
+      next.hidden = !keys.includes("nexttrack");
+      card.toggleAttribute("muted", current.muted);
+      mute.title = current.muted ? "Unmute" : "Mute";
+      mute.setAttribute("aria-label", mute.title);
+    };
+
+    text.addEventListener("click", () => current && (gBrowser.selectedTab = current));
+    play.addEventListener("click", () => {
+      const c = controllerOf(current);
+      if (c) {
+        c.isPlaying || c.playbackState === "playing" ? c.pause() : c.play();
+      }
+    });
+    prev.addEventListener("click", () => controllerOf(current)?.prevTrack());
+    next.addEventListener("click", () => controllerOf(current)?.nextTrack());
+    mute.addEventListener("click", () => {
+      current?.toggleMuteAudio();
+      render();
+    });
+
+    const tabs = gBrowser.tabContainer;
+    tabs.addEventListener("TabAttrModified", e => {
+      const changed = e.detail?.changed || [];
+      const tab = e.target;
+      if (changed.includes("soundplaying") && tab.hasAttribute("soundplaying") && tab !== current) {
+        adopt(tab);
+      }
+      if (tab === current || changed.includes("soundplaying")) {
+        render();
+      }
+    });
+    tabs.addEventListener("TabSelect", render);
+    tabs.addEventListener("TabClose", e => {
+      if (e.target === current) {
+        adopt(null);
+        render();
+      }
+    });
+    Services.prefs.addObserver(PREF_MEDIA, render);
+    win.addEventListener("unload", () => Services.prefs.removeObserver(PREF_MEDIA, render));
+    win._skeinMedia = { adopt, render, card };
   },
 
   /**

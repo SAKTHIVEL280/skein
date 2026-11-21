@@ -30,12 +30,13 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 | Quiet sidebar | 36px tab rows, no pressed look on the sidebar button, no rule above the bottom buttons, extensions button only when needed | `skein.ui.zen` |
 | Workspace footer | Space dots or line icons centred at the bottom, + at the end; sidebar tools move to the ⋯ menu | `skein.ui.sidebarTools` |
 | Space icons | Monochrome line icons from Firefox's own icon set (no emoji) | space menu → Icon, `about:skein` |
-| Drag tab to a space | Drop a tab on a space's icon (or on the space name) to move it | — |
+| Drag tab to a space | Drop a tab on a space's icon (or on the space name) to move it; hold it there to switch to that space and keep dragging | — |
 | New Tab at the top | Under the Essentials, like Zen | `skein.ui.newTabTop` |
 | Empty space | Shows the empty page; closing a space's last tab stays in the space | — |
 | Folders | Quiet label with a colour dot and a soft guide line | — |
 | Floating address bar | Centred on the page card, also in compact mode | — |
 | Menus | Roomier items, 12px corners | `skein.ui.zen` |
+| Media controls | Card above the space icons while a background tab plays: title, artist, previous / play-pause / next, mute; click the title to go to the tab | `skein.ui.mediaControls` |
 
 ## Better than Zen
 
@@ -55,5 +56,3 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 
 - Verify every animation on Windows hardware (the cross-built package has
   only been tested on Linux so far).
-- Media controls in the sidebar footer while something plays (Zen has them).
-- Hover a space while dragging a tab to switch to it before dropping.

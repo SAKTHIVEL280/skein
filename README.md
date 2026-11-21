@@ -69,13 +69,18 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   the bottom of the sidebar as colour dots or monochrome line icons, with +
   for a new space; the active space's name sits above its tabs (click it to
   rename, recolour, pick an icon or bind a container), and the window takes a
-  faint tint of its colour. Drag a tab onto a space to move it there. An empty
+  faint tint of its colour. Drag a tab onto a space to move it there, or hold
+  it there to switch to that space and keep dragging. An empty
   space shows the calm empty page, and closing a space's last tab keeps you
   in that space. Switching slides the tab list in from the side you are
   moving towards.
 - New Tab sits at the top of the tab list, under the Essentials
   (`skein.ui.newTabTop`). History, bookmarks and settings live in the ⋯ menu;
   `skein.ui.sidebarTools` puts their buttons back at the bottom of the sidebar.
+- Media controls: while a tab you are not looking at plays audio or video, a
+  small card above the space icons shows what is playing, with previous,
+  play/pause, next and mute; click the title to go to the tab
+  (`skein.ui.mediaControls`).
 - Folders (tab groups) show a quiet label with a colour dot; Glance and split
   view use framed cards; menus have Zen's roomier items and rounder corners.
 - The extensions button only appears when an extension needs attention

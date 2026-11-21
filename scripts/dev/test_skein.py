@@ -351,6 +351,93 @@ def main():
         """)
         check("address bar floats centred on the page card", h["fixed"] == "fixed" and abs(h["urlbar"] - h["card"]) <= 2, str(h))
 
+        h = b.chrome("""
+          return new Promise(resolve => {
+            const p = document.getElementById("appMenu-popup");
+            p.addEventListener("popupshown", () => {
+              const r = p.getBoundingClientRect();
+              const btn = document.getElementById("PanelUI-menu-button").getBoundingClientRect();
+              const leftSide = btn.left + btn.width / 2 < innerWidth / 2;
+              const out = { position: p.getAttribute("position"), leftSide, left: Math.round(r.left), right: Math.round(r.right), w: innerWidth };
+              out.ok = out.position === (leftSide ? "bottomleft topleft" : "bottomright topright") && r.left >= -2 && r.right <= innerWidth + 2;
+              PanelUI.hide();
+              resolve(out);
+            }, { once: true });
+            PanelUI.show();
+          });
+        """)
+        check("app menu opens towards the page from the sidebar's ⋯ button", h["ok"], str(h))
+
+        # ------------------------------------------------- drag-hover switch
+        h = b.chrome(SP + """
+          return new Promise(resolve => {
+            const P = Services.scriptSecurityManager.getSystemPrincipal();
+            const home = SP.spaces[0], work = SP.spaces[1];
+            const tab = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
+            gBrowser.selectedTab = tab;
+            const dt = new DataTransfer();
+            dt.mozSetDataAt("application/x-moz-tabbrowser-tab", tab, 0);
+            const target = [...document.querySelectorAll(".skein-space-button")][1];
+            target.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+            setTimeout(() => {
+              const out = { active: SP.activeSpace(window).id === work.id, tabSpace: SP._tabSpace(window, tab) === work.id, visible: !tab.hidden, selected: gBrowser.selectedTab === tab };
+              target.dispatchEvent(new DragEvent("dragleave", { dataTransfer: dt, bubbles: true }));
+              gBrowser.removeTab(tab);
+              SP.switchTo(window, home.id);
+              resolve(out);
+            }, 900);
+          });
+        """)
+        check("spaces: holding a dragged tab over a space switches to it and brings the tab", h["active"] and h["tabSpace"] and h["visible"] and h["selected"], str(h))
+
+        # ---------------------------------------------------- media controls
+        import http.server, threading, wave, struct, math
+        mwww = os.path.join(TMP, "media"); os.makedirs(mwww, exist_ok=True)
+        w = wave.open(os.path.join(mwww, "tone.wav"), "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+        w.writeframes(b"".join(struct.pack("<h", int(30 * math.sin(2 * math.pi * 440 * i / 22050))) for i in range(22050 * 20))); w.close()
+        open(os.path.join(mwww, "player.html"), "w").write("""<!doctype html><meta charset=utf-8><title>Player page</title>
+          <audio id=a src="tone.wav" autoplay loop></audio>
+          <script>navigator.mediaSession.metadata = new MediaMetadata({ title: "Night Drive", artist: "Synthwave Mix" });
+          navigator.mediaSession.setActionHandler("nexttrack", () => (document.title = "next pressed"));
+          navigator.mediaSession.setActionHandler("previoustrack", () => (document.title = "prev pressed"));</script>""")
+        mh = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=mwww, **k)
+        mhttpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), mh)
+        mhttpd.RequestHandlerClass.log_message = lambda *a: None
+        threading.Thread(target=mhttpd.serve_forever, daemon=True).start()
+        b.chrome("Services.prefs.setIntPref('media.autoplay.default', 0); Services.prefs.setIntPref('media.autoplay.blocking_policy', 0)")
+        b.chrome(f"gBrowser.selectedTab = gBrowser.addTab('http://127.0.0.1:{mhttpd.server_address[1]}/player.html', {{triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal()}})")
+        time.sleep(3)
+        h = b.chrome("""
+          return new Promise(resolve => {
+            const player = gBrowser.selectedTab;
+            const card = document.getElementById("skein-media");
+            const out = { hiddenOnOwnTab: card.hidden, playing: player.hasAttribute("soundplaying") };
+            gBrowser.selectedTab = gBrowser.addTab("about:blank", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+            setTimeout(() => {
+              out.shown = !card.hidden;
+              out.title = card.querySelector(".skein-media-title").textContent;
+              out.artist = card.querySelector(".skein-media-sub").textContent;
+              out.nextShown = !card.querySelector(".skein-media-next").hidden;
+              out.widthOk = document.getElementById("sidebar-container").getBoundingClientRect().width < 300;
+              card.querySelector(".skein-media-next").click();
+              card.querySelector(".skein-media-play").click();
+              setTimeout(() => {
+                out.paused = !card.hasAttribute("playing");
+                out.next = player.label === "next pressed";
+                card.querySelector(".skein-media-mute").click();
+                out.muted = player.muted;
+                card.querySelector(".skein-media-text").click();
+                out.wentToTab = gBrowser.selectedTab === player && card.hidden;
+                gBrowser.removeTab(player);
+                resolve(out);
+              }, 1000);
+            }, 1200);
+          });
+        """)
+        check("media controls: card shows title and artist for a background tab", h["playing"] and h["hiddenOnOwnTab"] and h["shown"] and h["title"] == "Night Drive" and h["artist"] == "Synthwave Mix" and h["widthOk"], str(h))
+        check("media controls: next, play/pause, mute and go-to-tab work", h["nextShown"] and h["next"] and h["paused"] and h["muted"] and h["wentToTab"], str(h))
+        mhttpd.shutdown()
+
         r = b.chrome(SP + """
           const { ContextualIdentityService: CIS } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
           const id = CIS.getPublicIdentities()[0].userContextId;

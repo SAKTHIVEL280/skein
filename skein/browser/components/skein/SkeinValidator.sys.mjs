@@ -330,6 +330,7 @@ export const ALLOWED_PREFS = {
   "skein.ui.newTabTop": "boolean",
   "skein.ui.sidebarTools": "boolean",
   "skein.ui.spaceTint": "boolean",
+  "skein.ui.mediaControls": "boolean",
   "skein.focus.compact": "boolean",
   "skein.focus.sidebarHidden": "boolean",
   "skein.focus.floatingNewTab": "boolean",
