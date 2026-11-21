@@ -487,6 +487,7 @@ export const SkeinSpaces = {
     const doc = win.document;
     const active = this.activeSpace(win);
     doc.documentElement.setAttribute("skein-space", active.name);
+    this._renderHeader(win, active);
     const list = doc.querySelector(`#${WIDGET_ID} .skein-spaces-list`);
     if (!list) {
       return;
@@ -505,10 +506,6 @@ export const SkeinSpaces = {
       button.toggleAttribute("selected", space.id === active.id);
       button.setAttribute("aria-selected", space.id === active.id);
       button.toggleAttribute("show-label", showLabels);
-      if (space.id === active.id) {
-        button.setAttribute("label", space.name);
-        button.setAttribute("show-label", "true");
-      }
       button.addEventListener("command", () => this.switchTo(win, space.id));
       button.addEventListener("contextmenu", event => {
         event.preventDefault();
@@ -517,6 +514,39 @@ export const SkeinSpaces = {
       });
       list.appendChild(button);
     });
+  },
+
+  _renderHeader(win, active) {
+    const doc = win.document;
+    const container = doc.getElementById("sidebar-container");
+    const sidebarMain = container?.querySelector(":scope > sidebar-main");
+    if (!sidebarMain) {
+      return;
+    }
+    let header = doc.getElementById("skein-space-header");
+    if (!header) {
+      header = doc.createXULElement("hbox");
+      header.id = "skein-space-header";
+      header.setAttribute("role", "button");
+      const dot = doc.createXULElement("box");
+      dot.className = "skein-space-header-dot";
+      const name = doc.createXULElement("label");
+      name.className = "skein-space-header-name";
+      header.append(dot, name);
+      const open = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        this._openSpaceMenu(win, header, this.activeSpace(win));
+      };
+      header.addEventListener("click", event => event.button === 0 && open(event));
+      header.addEventListener("contextmenu", open);
+    }
+    if (header.nextElementSibling !== sidebarMain) {
+      container.insertBefore(header, sidebarMain);
+    }
+    header.style.setProperty("--skein-space-color", COLOR_VALUES[active.color]);
+    header.querySelector(".skein-space-header-name").setAttribute("value", active.name);
+    header.setAttribute("tooltiptext", `${active.name}: click for space options`);
   },
 
   _openSpaceMenu(win, anchor, space) {

@@ -17,7 +17,7 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 | Compact mode | Sidebar glides out while the page widens; hover the edge to glide it back over the page; left or right side | `Ctrl+Alt+C` |
 | Floating new-tab bar | `Ctrl+T` / + floats the real address bar (autofill, suggestions, default engine); the pick opens in a new tab | `skein.focus.floatingNewTab` |
 | Search results like Firefox/Zen | User agent says `Firefox/<version>`, so Google serves its full page (speed test and other widgets) | patch 0005 |
-| Essentials (pinned tiles) | Pinned tabs shown as a tile grid; drag a tab up to pin it | drag, or right-click → Pin |
+| Essentials (pinned tiles) | Pinned tabs shown as a tile grid (up to four a row; one pin is a tile, not a bar); drag a tab up to pin it | drag, or right-click → Pin |
 | Close the last tab | Window stays open and shows an empty home page; no stray "New Tab" in the sidebar | `browser.tabs.closeWindowWithLastTab` (false) |
 | Recent-tab switching | Quick `Ctrl+Tab` flips to the last tab; hold to see all tabs | `browser.ctrlTab.sortByRecentlyUsed` |
 | Glance | Alt+click or right-click → Open in Glance: floating card over a dimmed page; Open as tab / Close / Esc | `skein.glance.altClick` |
@@ -26,6 +26,8 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 | Tab close on hover | Close button on the right, shown on hover | `skein.ui.tabCloseButton` |
 | Hover top bar | Slides down at the top edge; window buttons and drag area | `skein.ui.topBar` |
 | Workspaces | Skein Spaces, at the bottom of the sidebar like Zen; never pushed into the >> menu | Spaces widget |
+| Workspace indicator | Active space's name and colour above its tabs; click for the space menu | — |
+| Quiet sidebar | 36px tab rows, no pressed look on the sidebar button, no rule above the bottom buttons, extensions button only when needed | `skein.ui.zen` |
 
 ## Better than Zen
 

@@ -259,6 +259,32 @@ def main():
         """)
         check("spaces: switcher widget, per-space tabs, hide/show on switch", r["widget"] and r["buttons"] == 2 and r["newTabForEmptySpace"] and r["firstHidden"] and r["attr"] == "Work" and r["visible"] == 1 and r["back"], str(r))
 
+        h = b.chrome(SP + """
+          const header = document.getElementById("skein-space-header");
+          const name = header?.querySelector(".skein-space-header-name")?.getAttribute("value");
+          SP.switchTo(window, SP.spaces[1].id);
+          const workName = header?.querySelector(".skein-space-header-name")?.getAttribute("value");
+          SP.switchTo(window, SP.spaces[0].id);
+          const active = document.querySelector(".skein-space-button[selected]");
+          return { shown: !!header && getComputedStyle(header).display !== "none", name, workName,
+            dotOnly: !!active && !active.hasAttribute("show-label") && getComputedStyle(active.querySelector(".toolbarbutton-text")).display === "none" };
+        """)
+        check("spaces: active name above the tabs, switcher shows dots", h["shown"] and h["name"] == "Home" and h["workName"] == "Work" and h["dotOnly"], str(h))
+
+        h = b.chrome("""
+          const tab = gBrowser.addTab("about:blank", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          gBrowser.pinTab(tab);
+          const w = tab.querySelector(".tab-background").getBoundingClientRect().width;
+          const sidebar = document.getElementById("sidebar-container").getBoundingClientRect().width;
+          gBrowser.removeTab(tab);
+          const sb = document.getElementById("sidebar-button");
+          const stack = sb.querySelector(".toolbarbutton-badge-stack");
+          const splitter = document.querySelector("sidebar-main").shadowRoot.getElementById("sidebar-tools-and-extensions-splitter");
+          return { w, sidebar, checked: sb.checked, stackBg: getComputedStyle(stack).backgroundColor, splitterBg: getComputedStyle(splitter).backgroundColor };
+        """)
+        check("essentials: one pinned tab is a tile, not a full-width bar", 0 < h["w"] < h["sidebar"] * 0.4, str(h))
+        check("sidebar: no stuck pressed look on the sidebar button, no rule above the bottom buttons", h["stackBg"] == "rgba(0, 0, 0, 0)" and h["splitterBg"] == "rgba(0, 0, 0, 0)", str(h))
+
         r = b.chrome(SP + """
           const { ContextualIdentityService: CIS } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
           const id = CIS.getPublicIdentities()[0].userContextId;

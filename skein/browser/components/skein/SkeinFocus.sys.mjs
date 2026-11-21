@@ -200,6 +200,31 @@ export const SkeinFocus = {
     win.addEventListener("beforecustomization", () => this._layout(win, true));
     win.addEventListener("aftercustomization", () => this._layout(win));
     this._layout(win);
+    this._styleSidebarMain(win);
+  },
+
+  /** sidebar-main's tools splitter paints a solid bar in dark mode; its
+   * shadow DOM is out of reach of browser CSS, so adopt a sheet into it. */
+  _styleSidebarMain(win) {
+    const sidebarMain = win.document.querySelector("sidebar-main");
+    if (!sidebarMain || !Services.prefs.getBoolPref("skein.ui.zen", true)) {
+      return;
+    }
+    const apply = () => {
+      const root = sidebarMain.shadowRoot;
+      if (!root || root._skeinStyled) {
+        return;
+      }
+      root._skeinStyled = true;
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync("#sidebar-tools-and-extensions-splitter { background-color: transparent; border-color: transparent; }");
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    };
+    if (sidebarMain.updateComplete) {
+      sidebarMain.updateComplete.then(apply);
+    } else {
+      apply();
+    }
   },
 
   _layout(win, forceTop = false) {

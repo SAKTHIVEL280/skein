@@ -66,8 +66,11 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   opens on a calm empty page, not a "New Tab" entry.
 - Essentials: pinned tabs show as tiles at the top of the sidebar; drag a tab
   there to keep it. Each space has its own Essentials. Spaces sit at the
-  bottom of the sidebar: one dot per space, the active one shows its name.
-  Switching slides the tab list in from the side you are moving towards.
+  bottom of the sidebar as coloured dots; the active space's name sits above
+  its tabs (click it to rename, recolour or bind a container). Switching
+  slides the tab list in from the side you are moving towards.
+- The extensions button only appears when an extension needs attention
+  (`extensions.unifiedExtensions.button.always_visible`).
 - Tabs: the close button sits on the right and appears on hover
   (`skein.ui.tabCloseButton`). An empty new tab shows a plain plus.
 - Top bar: move the pointer to the top edge and a bar slides down with the

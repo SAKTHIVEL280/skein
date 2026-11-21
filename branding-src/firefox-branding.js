@@ -97,6 +97,8 @@ pref("sidebar.verticalTabs", true);
 pref("sidebar.visibility", "always-show");
 pref("sidebar.revamp.round-content-area", true);
 pref("sidebar.main.tools", "history,bookmarks");
+// The extensions button appears only when an extension needs it (Zen).
+pref("extensions.unifiedExtensions.button.always_visible", false);
 pref("skein.ui.zen", true);
 
 // Focus features (SkeinFocus.sys.mjs).
