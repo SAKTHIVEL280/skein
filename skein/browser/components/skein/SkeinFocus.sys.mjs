@@ -891,7 +891,7 @@ export const SkeinFocus = {
       } else if (e.code === "BracketLeft") {
         lazy.SkeinCustomization.runCommand(win, "skein:previous-space");
       } else if (e.code === "KeyK") {
-        win.SkeinShortcuts?.toggle();
+        win.SkeinShortcuts?.toggle(undefined, { instant: true });
       } else if (e.code === "KeyC") {
         togglePref(PREF_COMPACT);
       } else if (e.code === "KeyB") {
@@ -1056,11 +1056,12 @@ export const SkeinFocus = {
       );
     };
     const isOpen = () => !overlay.hidden;
-    const toggle = force => {
+    const toggle = (force, { instant = false } = {}) => {
       const open = force ?? !isOpen();
       if (open === isOpen()) {
         return;
       }
+      overlay.toggleAttribute("instant", instant);
       if (open) {
         render();
         returnFocus = doc.activeElement;

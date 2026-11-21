@@ -284,6 +284,6 @@ window.addEventListener("DOMContentLoaded", () => {
   document.documentElement.toggleAttribute("motion-off", Services.prefs.getStringPref("skein.ui.motion", "smooth") === "off");
   tick();
   minuteTimer = setInterval(tick, 15_000);
-  render();
+  render().then(() => setTimeout(() => document.documentElement.setAttribute("settled", ""), 600));
   window.SkeinHomePage = { render };
 });

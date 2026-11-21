@@ -690,7 +690,44 @@ export const SkeinSpaces = {
       header.addEventListener("click", event => event.button === 0 && open(event));
       header.addEventListener("contextmenu", open);
       this._acceptTabDrops(win, header, null);
+      // Keep the header's icon and name on the tab rows' icon and label
+      // columns, whatever the density or a skill does to tab padding.
+      const align = () =>
+        win.requestAnimationFrame(() => {
+          const tab = win.gBrowser.visibleTabs.find(t => !t.pinned && t.querySelector(".tab-icon-stack")?.getBoundingClientRect().width > 0);
+          const hr = header.getBoundingClientRect();
+          if (!tab || !(hr.width > 0)) {
+            return;
+          }
+          const icon = tab.querySelector(".tab-icon-stack").getBoundingClientRect();
+          const label = tab.querySelector(".tab-label-container")?.getBoundingClientRect();
+          const rtl = win.getComputedStyle(header).direction === "rtl";
+          const iconCenter = rtl ? hr.right - (icon.left + icon.width / 2) : icon.left + icon.width / 2 - hr.left;
+          const pad = Math.max(0, Math.round(iconCenter - 4));
+          header.style.setProperty("--skein-header-pad", `${pad}px`);
+          if (label?.width > 0) {
+            const labelStart = rtl ? hr.right - label.right : label.left - hr.left;
+            header.style.setProperty("--skein-header-name-gap", `${Math.round(labelStart - pad - 16)}px`);
+          }
+        });
+      win.gBrowser.tabContainer.addEventListener("TabSelect", align);
+      win.gBrowser.tabContainer.addEventListener("TabOpen", align);
+      win.addEventListener("resize", align);
+      const observer = { observe: align };
+      Services.prefs.addObserver("browser.uidensity", observer);
+      Services.obs.addObserver(observer, "skein-customization-changed");
+      win.addEventListener(
+        "unload",
+        () => {
+          Services.prefs.removeObserver("browser.uidensity", observer);
+          Services.obs.removeObserver(observer, "skein-customization-changed");
+        },
+        { once: true }
+      );
+      win.addEventListener("SkeinSpaceChanged", align);
+      win._skeinAlignHeader = align;
     }
+    win._skeinAlignHeader?.();
     if (header.nextElementSibling !== sidebarMain) {
       container.insertBefore(header, sidebarMain);
     }

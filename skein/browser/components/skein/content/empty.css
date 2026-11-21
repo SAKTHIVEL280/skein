@@ -124,10 +124,10 @@ button {
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--muted);
     overflow: hidden;
     white-space: nowrap;
@@ -318,7 +318,7 @@ textarea {
   border-radius: 8px;
   background: var(--card);
   cursor: default;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, scale 120ms ease-out;
 
   &:hover {
     background: var(--hover);
@@ -384,10 +384,10 @@ kbd {
 
 .menu-label {
   margin: 8px 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--muted);
 
   &:first-child {
@@ -424,6 +424,14 @@ kbd {
     opacity: 0;
     translate: 0 6px;
   }
+}
+
+:root[settled] .card {
+  animation: none;
+}
+
+button:active {
+  scale: 0.97;
 }
 
 :root[motion-off] :is(*, *::before) {

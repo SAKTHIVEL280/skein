@@ -600,6 +600,106 @@ def main():
         enable(*before)
         status(b)
 
+        # ------------------------------- sites: HTTP-only hosts still load
+        import http.server, socketserver, threading
+        class _Plain(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b"<!doctype html><title>plain http ok</title><p>ok"
+                self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a): pass
+        plain = socketserver.TCPServer(("127.0.0.1", 0), _Plain)
+        threading.Thread(target=plain.serve_forever, daemon=True).start()
+        h = b.chrome("const u = 'http://plain-http.skein.test:%d/';" % plain.server_address[1] + """
+          return new Promise(resolve => {
+            Services.prefs.setStringPref("network.dns.localDomains", "plain-http.skein.test");
+            const tab = gBrowser.addTrustedTab("about:blank");
+            gBrowser.selectedTab = tab;
+            gURLBar.focus(); gURLBar.value = u; gURLBar.handleCommand();
+            setTimeout(() => {
+              const out = { url: tab.linkedBrowser.currentURI.spec, doc: tab.linkedBrowser.documentURI.spec.slice(0, 40), title: tab.label,
+                httpsFirst: Services.prefs.getBoolPref("dom.security.https_first"), httpsOnly: Services.prefs.getBoolPref("dom.security.https_only_mode"),
+                etp: Services.prefs.getDefaultBranch("").getCharPref("browser.contentblocking.category") };
+              gBrowser.removeTab(tab);
+              Services.prefs.clearUserPref("network.dns.localDomains");
+              resolve(out);
+            }, 6000);
+          });
+        """)
+        plain.shutdown()
+        check("sites: an HTTP-only site loads (HTTPS-First falls back; HTTPS-Only showed an error page)", h["title"] == "plain http ok" and h["url"].startswith("http://") and h["httpsFirst"] and not h["httpsOnly"], str(h))
+        check("sites: standard tracking protection by default (strict broke players and speed tests)", h["etp"] == "standard", str(h))
+
+        # ------------------------------------- every layout keeps its pieces
+        h = b.chrome("""
+          return new Promise(async resolve => {
+            Services.prefs.setStringPref("skein.ui.motion", "off");
+            const wait = ms => new Promise(r => setTimeout(r, ms));
+            const probeTab = gBrowser.addTrustedTab("about:robots");
+            gBrowser.selectedTab = probeTab;
+            const R = el => { const r = el?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r : null; };
+            const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+            const layouts = {
+              "vertical-left": {},
+              "vertical-right": { "sidebar.position_start": false },
+              "horizontal": { "sidebar.verticalTabs": false },
+              "compact": { "skein.focus.compact": true },
+              "sidebar-hidden": { "skein.focus.sidebarHidden": true },
+            };
+            const out = {};
+            for (const [name, prefs] of Object.entries(layouts)) {
+              for (const [k, v] of Object.entries(prefs)) Services.prefs.setBoolPref(k, v);
+              await wait(900);
+              document.documentElement.setAttribute("skein-sidebar-held", "");
+              await wait(300);
+              const parts = {
+                home: R(document.querySelector(".skein-home-button")),
+                notes: R(document.querySelector(".skein-notes-button")),
+                keys: R(document.querySelector(".skein-shortcuts-button")),
+                list: R(document.querySelector(".skein-spaces-list")),
+                add: R(document.querySelector(".skein-space-add")),
+              };
+              const problems = [];
+              for (const [k, r] of Object.entries(parts)) {
+                if (!r) problems.push(k + " missing");
+                else if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) problems.push(k + " off-screen");
+              }
+              const names = Object.keys(parts);
+              for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+                const a = parts[names[i]], b2 = parts[names[j]];
+                if (a && b2 && overlap(a, b2)) problems.push(names[i] + " overlaps " + names[j]);
+              }
+              if (name !== "horizontal") {
+                const header = R(document.getElementById("skein-space-header"));
+                const icon = R(probeTab.querySelector(".tab-icon-stack"));
+                if (!header) problems.push("space header missing");
+                else if (!icon) problems.push("no tab icon to align with");
+                else {
+                  const dot = R(document.querySelector("#skein-space-header .skein-space-header-dot"));
+                  const name = R(document.querySelector("#skein-space-header .skein-space-header-name"));
+                  const label = R(probeTab.querySelector(".tab-label-container"));
+                  const dc = dot.left + dot.width / 2, ic = icon.left + icon.width / 2;
+                  if (Math.abs(dc - ic) > 1.5) problems.push("space header icon off the tab icon column " + Math.round(dc) + " vs " + Math.round(ic));
+                  if (label && Math.abs(name.left - label.left) > 1.5) problems.push("space name off the tab label column " + Math.round(name.left) + " vs " + Math.round(label.left));
+                }
+              }
+              window.SkeinShortcuts.toggle(true);
+              const sheet = R(document.querySelector(".skein-sc-sheet"));
+              const card = R(document.getElementById("tabbrowser-tabbox"));
+              if (!sheet || !card || sheet.left < card.left - 1 || sheet.right > card.right + 1) problems.push("shortcuts sheet outside the page");
+              window.SkeinShortcuts.toggle(false);
+              document.documentElement.removeAttribute("skein-sidebar-held");
+              for (const k of Object.keys(prefs)) Services.prefs.clearUserPref(k);
+              await wait(600);
+              out[name] = problems;
+            }
+            Services.prefs.clearUserPref("skein.ui.motion");
+            gBrowser.removeTab(probeTab);
+            resolve(out);
+          });
+        """)
+        for name, problems in h.items():
+            check(f"layout {name}: footer tools, spaces and + visible without overlap; header on the icon column; shortcuts sheet on the page", not problems, str(problems))
+
         # ------------------------------------------------- drag-hover switch
         h = b.chrome(SP + """
           return new Promise(resolve => {

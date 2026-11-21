@@ -210,10 +210,10 @@ header h1 {
 
 h2 {
   margin-block: 36px 10px;
-  font-size: 0.8rem;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--text-color-deemphasized);
 }
 

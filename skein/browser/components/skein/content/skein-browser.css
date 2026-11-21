@@ -1584,7 +1584,7 @@ tab-group[skein-space-hidden] {
   #skein-space-header {
     min-height: 32px;
     margin: 4px 14px 2px 15px;
-    padding-inline: 12px 8px;
+    padding-inline: var(--skein-header-pad, 12px) 8px;
     font-size: 13px;
     font-weight: 600;
     letter-spacing: -0.005em;
@@ -1592,6 +1592,7 @@ tab-group[skein-space-hidden] {
 
     > .skein-space-header-name {
       flex: 0 1 auto;
+      margin-inline-start: var(--skein-header-name-gap, 3px);
     }
 
     &::after {
@@ -1632,7 +1633,7 @@ tab-group[skein-space-hidden] {
     --urlbarView-secondary-text-color: var(--skein-ui-muted);
     --urlbarview-separator-color: var(--skein-ui-line);
     font-size: 16px;
-    animation: skein-float-in-2 200ms var(--skein-ease, ease-out);
+    animation: none;
 
     .urlbar-background {
       background-color: var(--skein-ui-surface) !important;
@@ -1678,15 +1679,16 @@ tab-group[skein-space-hidden] {
     .urlbarView-group-aboveButton,
     .urlbarView-row[label]::before {
       color: var(--skein-ui-muted);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: 0;
+      text-transform: none;
     }
   }
 
   #urlbar:is([breakout-extend], [focused])::before {
     background: light-dark(rgba(20, 20, 30, 0.14), rgba(0, 0, 0, 0.36));
+    animation: none;
   }
 }
 
@@ -1718,6 +1720,11 @@ tab-group[skein-space-hidden] {
   &[hidden] {
     display: none;
   }
+
+  &[instant],
+  &[instant] > .skein-sc-sheet {
+    animation: none;
+  }
 }
 
 .skein-sc-sheet {
@@ -1734,7 +1741,7 @@ tab-group[skein-space-hidden] {
   font: menu;
   font-size: 13px;
   scrollbar-width: thin;
-  animation: skein-float-in-2 calc(var(--skein-motion, 1) * 200ms) var(--skein-ease, ease-out);
+  animation: skein-float-in-2 calc(var(--skein-motion, 1) * 180ms) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .skein-sc-head {
@@ -1785,10 +1792,10 @@ tab-group[skein-space-hidden] {
 
   > h2 {
     margin: 0 0 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--skein-ui-muted);
   }
 }
@@ -1836,4 +1843,21 @@ tab-group[skein-space-hidden] {
     color: var(--skein-ui-muted);
     font-size: 12px;
   }
+}
+
+/* Pressable controls answer the press. */
+:is(.skein-home-button, .skein-notes-button, .skein-shortcuts-button, .skein-space-add) > .toolbarbutton-icon,
+.skein-space-button,
+#skein-space-header,
+.skein-sc-close {
+  transition-property: scale, background-color, opacity;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+:is(.skein-home-button, .skein-notes-button, .skein-shortcuts-button, .skein-space-add):active > .toolbarbutton-icon,
+.skein-space-button:active,
+#skein-space-header:active,
+.skein-sc-close:active {
+  scale: 0.96;
 }
