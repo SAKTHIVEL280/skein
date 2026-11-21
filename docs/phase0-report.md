@@ -55,29 +55,25 @@ stock look. Screenshots: `docs/img/demo-*.png`.
 
 ## Performance gate
 
-Speedometer 3.1, headless (software rendering for both, so only the ratio
-means anything), same machine, one run each:
+Measured 2026-11-22 with `scripts/dev/bench.py`, same machine, back to back.
+Speedometer 3.1 runs headless (software rendering for every build), so only
+the ratios mean anything; one run each.
 
-| Build | Score |
-|---|---|
-| Official Firefox ESR 153.7.0 (Mozilla's PGO + LTO binary) | 22.6 |
-| Skein developer build (`--enable-optimize --enable-release`, **no PGO, no LTO**) | 17.2 (24% lower) |
+| Build | Speedometer 3.1 | Startup to first paint (median of 5) |
+|---|---|---|
+| Official Firefox ESR 153.7.0 (Mozilla's PGO + LTO binary) | 22.4 | 563 ms |
+| **Skein release build** (`mozconfigs/release.mozconfig`: PGO + LTO) | **21.6** (4% lower) | **569 ms** (1% slower) |
+| Skein developer build (no PGO, no LTO) | 16.8 (25% lower) | 645 ms (15% slower) |
 
-The gap is the expected size for a build without profile-guided and link-time
-optimization, which Mozilla's binary has and this one does not. That is an
-inference, not a measurement: the release configuration
-(`mozconfigs/release.mozconfig`, LTO + PGO) was started but the build was
-stopped about 22 minutes in when the system ran low on memory, and it has not
-been re-run. **Until a PGO build is benchmarked, "Skein is as fast as stock"
-is unproven.** Skein's own code adds a 1-second folder poll and a stylesheet;
-neither is on a page-load path.
-
-Startup, process start to first paint, headless, fresh profile, median of 5:
-
-| Build | Time |
-|---|---|
-| Official Firefox ESR 153.7.0 | 564 ms |
-| Skein developer build | 642 ms (14% slower) |
+The release build closes the gap: within run-to-run noise of stock on
+startup and about 4% below it on a single Speedometer run. The remaining
+difference is consistent with the release build using C/C++ LTO only: Mozilla
+also links Rust into the same LTO (cross-language LTO), which needs rustc and
+clang on the same LLVM version. Here rustup's Rust 1.99 is LLVM 23 and the
+bootstrapped clang is LLVM 21, so `--enable-lto=cross` fails to link
+("Invalid record" in libgkrust.a). Matching the toolchains is the next step if
+the last few percent matter. Ship the release build, never the developer
+build: the developer build is a quarter slower.
 
 Not measured: memory with 30 tabs, JetStream, the author's ten most-used
 sites, and anything with a real GPU.
@@ -106,7 +102,7 @@ sites, and anything with a real GPU.
   `navigator.requestMediaKeySystemAccess("com.widevine.alpha")` followed by
   `createMediaKeys()` succeeded. Actual playback on Netflix or similar has not
   been tested (it needs an account and a real display).
-- **PGO/LTO release build and its benchmark** (see above).
+- Cross-language LTO (matching rustc and clang LLVM versions), worth about the last 4% (see above).
 
 ## Go / no-go
 
@@ -114,7 +110,7 @@ sites, and anything with a real GPU.
 |---|---|
 | Build pipeline works, rebuilds are fast | Pass (Linux) |
 | UI changes without a full rebuild | Pass: live, sub-second |
-| Performance not clearly worse than stock | **Open**: dev build is 24% behind; release build not yet measured |
+| Performance not clearly worse than stock | **Met**: release build 21.6 vs 22.4 Speedometer, 569 vs 563 ms startup |
 
-Go, with the performance gate to be closed by one PGO build and benchmark
-before any public release.
+Go. The performance gate is closed: the PGO + LTO release build benchmarks
+within a few percent of stock Firefox ESR (2026-11-22).
