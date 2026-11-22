@@ -114,6 +114,8 @@ Skein's own interface switches, all settable from a skill:
 | `skein.home.tasks` | true / false | true | The space's tasks on the Home page |
 | `skein.home.note` | true / false | true | The space's note on the Home page |
 | `skein.home.focus` | true / false | true | Focus time and sessions on the Home page |
+| `skein.home.scope` | `"space"` / `"browser"` | `"space"` | `space`: each space has its own Home (tasks, note, widget layout); `browser`: one Home shared by every space |
+| `skein.home.grid` | true / false | false | Snap Home widgets to a 12-column grid while moving or resizing them |
 | `skein.focus.compact` | true / false | false | Compact mode: sidebar slides away, returns at the left edge |
 | `skein.focus.sidebarHidden` | true / false | false | Hide only the sidebar; it glides back when the pointer reaches its edge. In the Zen layout, `layout.tabs.expanded: false` turns on compact mode, and Firefox's own `expand-on-hover` is switched off because it fights Skein's hover |
 | `skein.focus.floatingNewTab` | true / false | true | New tab floats the address bar instead of opening a page |

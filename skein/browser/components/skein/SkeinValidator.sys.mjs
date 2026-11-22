@@ -357,6 +357,8 @@ export const ALLOWED_PREFS = {
   "skein.home.tasks": "boolean",
   "skein.home.note": "boolean",
   "skein.home.focus": "boolean",
+  "skein.home.scope": ["space", "browser"],
+  "skein.home.grid": "boolean",
   "skein.focus.compact": "boolean",
   "skein.focus.sidebarHidden": "boolean",
   "skein.focus.floatingNewTab": "boolean",

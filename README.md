@@ -93,7 +93,11 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   agent makes. Ask it, for example, "use /skein to add a home widget with
   links to my team's docs"; widgets are plain data (links, lists, clocks,
   countdowns, quotes, text) that Skein validates and draws itself, never
-  code. Choose what shows with the Widgets button on the page.
+  code. Choose what shows with the Widgets button on the page. Drag a widget
+  to move it and drag its corner to resize it; Snap to grid lines them up on
+  12 columns, and Reset layout puts them back. Each space has its own Home by
+  default; "One Home for all spaces" in the same menu shares one
+  (`skein.home.scope`).
 - Motion: `skein.ui.motion` (`smooth`, `snappy`, `off`) sets the speed of
   every slide and fade; `skein.ui.revealDelay` sets how long a hidden sidebar
   or top bar lingers. Menus opened from a hidden sidebar keep it out until

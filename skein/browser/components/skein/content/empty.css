@@ -73,7 +73,7 @@ button {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  gap: 16px;
   align-items: start;
 
   &[hidden] {
@@ -106,6 +106,87 @@ button {
   &:nth-child(3) { animation-delay: 60ms; }
   &:nth-child(4) { animation-delay: 90ms; }
   &:nth-child(n + 5) { animation-delay: 120ms; }
+}
+
+/* Free layout: each card keeps the place and size the user gave it. */
+.grid.free {
+  display: block;
+  position: relative;
+
+  > .card {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: none;
+    margin: 0;
+  }
+
+  > .card[style*="height"] > :is(ul, .text, blockquote) {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  > .card > textarea {
+    flex: 1;
+    min-height: 60px;
+    resize: none;
+  }
+}
+
+.card {
+  touch-action: none;
+  cursor: grab;
+
+  :is(input, textarea, a, button, label) {
+    cursor: auto;
+  }
+
+  a,
+  button {
+    cursor: pointer;
+  }
+
+  textarea,
+  input[type="text"] {
+    cursor: text;
+  }
+}
+
+.card.dragging {
+  z-index: 2;
+  cursor: grabbing;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5));
+}
+
+.grid.arranging {
+  user-select: none;
+}
+
+.grid.arranging.snap {
+  --guide: light-dark(rgba(79, 91, 213, 0.06), rgba(139, 147, 255, 0.07));
+  background: repeating-linear-gradient(to right, var(--guide) 0, var(--guide) var(--col), transparent var(--col), transparent var(--step));
+  border-radius: 10px;
+}
+
+.resize {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0;
+  background:
+    linear-gradient(135deg, transparent 0 55%, color-mix(in srgb, var(--fg) 35%, transparent) 55% 62%, transparent 62% 75%, color-mix(in srgb, var(--fg) 35%, transparent) 75% 82%, transparent 82%);
+  transition: opacity 140ms ease;
+}
+
+.card:hover > .resize,
+.card.dragging > .resize {
+  opacity: 1;
 }
 
 @media (max-width: 620px) {
@@ -327,6 +408,11 @@ textarea {
 
 button.link {
   margin-top: 6px;
+
+  &[hidden] {
+    display: none;
+  }
+
   padding: 0;
   border: none;
   background: none;
@@ -373,6 +459,10 @@ kbd {
   &[hidden] {
     display: none;
   }
+
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  accent-color: var(--accent);
 
   label {
     display: flex;
@@ -444,5 +534,15 @@ button:active {
   *::before {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+@media (max-width: 583px) {
+  .card {
+    cursor: auto;
+  }
+
+  .resize {
+    display: none;
   }
 }

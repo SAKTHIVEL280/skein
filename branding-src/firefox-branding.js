@@ -129,6 +129,8 @@ pref("skein.home.clock", true);
 pref("skein.home.tasks", true);
 pref("skein.home.note", true);
 pref("skein.home.focus", true);
+pref("skein.home.scope", "space");
+pref("skein.home.grid", false);
 // Settings: no "new look" promo banner.
 pref("browser.settings-redesign.promo.dismissed", true);
 // Settings: no "Firefox Labs" pane.

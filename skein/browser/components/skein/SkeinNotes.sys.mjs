@@ -51,6 +51,29 @@ function cleanUrl(url) {
   }
 }
 
+const MAX_CARDS = 64;
+
+// A Home layout: card id -> { x, w } as fractions of the page width and
+// { y, h } in CSS pixels (h 0 = as tall as its content).
+function cleanLayout(cards) {
+  if (!cards || typeof cards !== "object" || Array.isArray(cards)) {
+    return null;
+  }
+  const out = {};
+  for (const [id, c] of Object.entries(cards).slice(0, MAX_CARDS)) {
+    if (typeof id !== "string" || id.length > 80 || !c || typeof c !== "object") {
+      continue;
+    }
+    const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
+    const x = num(c.x, 0, 1), w = num(c.w, 0.05, 1), y = num(c.y, 0, 20000), h = num(c.h, 0, 4000);
+    if (x === null || w === null || y === null) {
+      continue;
+    }
+    out[id] = { x: Math.min(x, 1 - w), w, y: Math.round(y), h: Math.round(h || 0) };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function emptySpace() {
   return { note: "", tasks: [] };
 }
@@ -87,7 +110,7 @@ export const SkeinNotes = {
   },
 
   _sanitize(raw) {
-    const data = { version: 1, spaces: {}, focus: { days: {} }, session: null };
+    const data = { version: 1, spaces: {}, focus: { days: {} }, session: null, layouts: {} };
     if (!raw || typeof raw !== "object") {
       return data;
     }
@@ -109,6 +132,12 @@ export const SkeinNotes = {
             doneAt: t.done ? Number(t.doneAt) || 0 : 0,
           })),
       };
+    }
+    for (const [key, cards] of Object.entries(raw.layouts || {}).slice(0, 200)) {
+      const clean = cleanLayout(cards);
+      if (typeof key === "string" && key.length <= 64 && clean) {
+        data.layouts[key] = clean;
+      }
     }
     const days = raw.focus?.days;
     if (days && typeof days === "object") {
@@ -173,6 +202,25 @@ export const SkeinNotes = {
   async setNote(spaceId, text) {
     await this.ready();
     this._space(spaceId).note = String(text).slice(0, MAX_NOTE);
+    this._changed();
+  },
+
+  /* ---------------------------------------------------------- layout */
+
+  async getLayout(key) {
+    await this.ready();
+    const l = this._data.layouts[key];
+    return l ? structuredClone(l) : null;
+  },
+
+  async setLayout(key, cards) {
+    await this.ready();
+    const clean = cleanLayout(cards);
+    if (clean) {
+      this._data.layouts[key] = clean;
+    } else {
+      delete this._data.layouts[key];
+    }
     this._changed();
   },
 

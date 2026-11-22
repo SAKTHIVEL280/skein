@@ -520,6 +520,67 @@ def main():
         """)
         check("home: the Home button opens the space's Home with tasks, note, focus and clock", h["empty"] and h["url"].endswith("/skein/empty.html") and h["cards"][:3] == ["tasks", "note", "focus"] and h["clock"] and h["reused"], str(h))
         check("home: agent widgets from widgets.json render as plain text and links; built-ins can be switched off", h["cards"][3:] == ["docs", "tokyo", "evil"] and h["evilIsText"] and h["link"] == "https://developer.mozilla.org/" and h["focusHidden"], str(h))
+        h = b.chrome("""
+          const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
+          const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+          const sid = SkeinSpaces.activeSpace(window).id;
+          const tab = gBrowser.selectedTab;
+          const doc = () => tab.linkedBrowser.contentDocument;
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          const center = node => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+          const dragBy = async (node, dx, dy) => {
+            const w = doc().defaultView;
+            const o = { isDOMEventSynthesized: false };
+            const [x, y] = center(node);
+            w.synthesizeMouseEvent("mousemove", x, y, {}, o);
+            w.synthesizeMouseEvent("mousedown", x, y, { button: 0, clickCount: 1 }, o);
+            for (let i = 1; i <= 6; i++) { w.synthesizeMouseEvent("mousemove", x + dx * i / 6, y + dy * i / 6, { buttons: 1 }, o); await sleep(16); }
+            w.synthesizeMouseEvent("mouseup", x + dx, y + dy, { button: 0, clickCount: 1 }, o);
+            await sleep(300);
+          };
+          return (async () => {
+            const out = {};
+            await SkeinNotes.setLayout(sid, null);
+            Services.prefs.clearUserPref("skein.home.grid");
+            await sleep(400);
+            const card = id => doc().querySelector(`[data-widget='${id}']`);
+            out.flowFirst = !doc().getElementById("grid").classList.contains("free");
+            const t0 = card("tasks").getBoundingClientRect();
+            await dragBy(card("tasks").querySelector("h2"), 180, 140);
+            const t1 = card("tasks").getBoundingClientRect();
+            out.moved = Math.round(t1.left - t0.left) + "," + Math.round(t1.top - t0.top);
+            out.free = doc().getElementById("grid").classList.contains("free");
+            const n0 = card("note").getBoundingClientRect();
+            await dragBy(card("note").querySelector(".resize"), 50, 90);
+            const n1 = card("note").getBoundingClientRect();
+            out.resized = Math.round(n1.width - n0.width) + "," + Math.round(n1.height - n0.height);
+            const saved = await SkeinNotes.getLayout(sid);
+            out.saved = !!(saved?.tasks && saved.note?.h > 0 && saved.focus);
+            Services.prefs.setBoolPref("skein.home.grid", true);
+            await sleep(200);
+            await dragBy(card("focus").querySelector("h2"), 37, 23);
+            const grid = doc().getElementById("grid");
+            const step = (grid.clientWidth - 11 * 16) / 12 + 16;
+            const f = card("focus");
+            out.snapped = Math.abs(f.offsetLeft / step - Math.round(f.offsetLeft / step)) < 0.02 && f.offsetTop % 16 === 0;
+            tab.linkedBrowser.reload();
+            await sleep(1200);
+            out.kept = doc().getElementById("grid").classList.contains("free") && Math.abs(card("tasks").getBoundingClientRect().left - t1.left) < 2;
+            Services.prefs.setStringPref("skein.home.scope", "browser");
+            await sleep(500);
+            out.sharedFlow = !doc().getElementById("grid").classList.contains("free") && doc().getElementById("space-name").textContent === "";
+            Services.prefs.clearUserPref("skein.home.scope");
+            await sleep(500);
+            out.backToSpace = doc().getElementById("grid").classList.contains("free") && doc().getElementById("space-name").textContent !== "";
+            doc().getElementById("reset-layout").click();
+            await sleep(400);
+            out.reset = !doc().getElementById("grid").classList.contains("free") && !(await SkeinNotes.getLayout(sid));
+            Services.prefs.clearUserPref("skein.home.grid");
+            return out;
+          })();
+        """)
+        check("home: widgets drag and resize freely, the layout is saved per space and survives a reload", h.get("flowFirst") and h.get("moved") == "180,140" and h.get("free") and h.get("resized") == "50,90" and h.get("saved") and h.get("kept"), str(h))
+        check("home: snap to grid, one Home for all spaces, reset layout", h.get("snapped") and h.get("sharedFlow") and h.get("backToSpace") and h.get("reset"), str(h))
         enable(*before)
         status(b, "ok")
 
