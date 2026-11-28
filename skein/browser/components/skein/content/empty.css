@@ -2,17 +2,37 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/* Home: the whole page is a canvas of widgets on the space's own colours.
+ * --accent, --accent-2, --amount and [data-theme] come from the space the
+ * page belongs to (empty.js paint()). */
 :root {
-  --bg: light-dark(#f7f7f9, #141417);
+  --bg: light-dark(#f6f5f8, #131316);
   --fg: light-dark(#1b1a20, #ececf1);
   --muted: light-dark(#6c6b75, #8d8c96);
-  --card: light-dark(#ffffff, #1d1d22);
+  --card: light-dark(rgba(255, 255, 255, 0.82), rgba(32, 32, 38, 0.72));
   --line: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.07));
   --hover: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06));
   --accent: light-dark(#5b5bd6, #8f8fff);
+  --accent-2: oklch(from var(--accent) l c calc(h + 48));
+  --amount: 0.6;
+  --glow: calc(var(--amount) * 26%);
   color-scheme: light dark;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
+}
+
+:root[data-theme="vivid"] {
+  --glow: calc(var(--amount) * 44%);
+}
+
+:root[data-theme="solid"] {
+  --bg: color-mix(in oklab, var(--accent) calc(var(--amount) * 14%), light-dark(#f6f5f8, #131316));
+  --glow: calc(var(--amount) * 10%);
+}
+
+:root[data-theme="mono"] {
+  --accent-2: var(--accent);
+  --glow: 7%;
 }
 
 html,
@@ -22,62 +42,89 @@ body {
   background: var(--bg);
   color: var(--fg);
   font: 14px/1.45 system-ui, sans-serif;
+  overflow-x: hidden;
 }
 
-main {
+/* Slow light behind the widgets, in the space's colours. */
+#backdrop {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+
+  .glow {
+    position: absolute;
+    width: 70vmax;
+    height: 70vmax;
+    border-radius: 50%;
+    filter: blur(60px);
+    opacity: 0;
+    animation:
+      glow-in 1200ms ease-out 80ms forwards,
+      drift 38s ease-in-out infinite alternate;
+  }
+
+  .one {
+    top: -38vmax;
+    left: -22vmax;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) var(--glow), transparent), transparent);
+  }
+
+  .two {
+    right: -30vmax;
+    bottom: -42vmax;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--accent-2) var(--glow), transparent), transparent);
+    animation-delay: 240ms, -19s;
+  }
+}
+
+:root[grain] #backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes glow-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* The canvas: as wide as the page, at least as tall as the window. Every
+ * widget is placed absolutely on it (empty.js). */
+.canvas {
+  position: relative;
   box-sizing: border-box;
+  width: 100%;
   min-height: 100vh;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 9vh 32px 32px;
+  margin: 0;
+}
+
+.canvas > .card {
+  position: absolute;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 32px;
-}
+  overflow: hidden;
+  margin: 0;
+  transition:
+    box-shadow 200ms ease,
+    scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
 
-button {
-  font: inherit;
-  color: inherit;
-}
+  &[style*="height"] > :is(ul, .text, blockquote) {
+    min-height: 0;
+    overflow: auto;
+  }
 
-/* -------------------------------------------------------------- hero */
+  > textarea {
+    flex: 1;
+    min-height: 110px;
+    resize: none;
+  }
 
-#hero {
-  text-align: center;
-  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.clock {
-  font-size: 64px;
-  font-weight: 300;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.date {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-#space-name {
-  color: var(--fg);
-  font-weight: 600;
-}
-
-/* -------------------------------------------------------------- grid */
-
-.grid {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-  align-items: start;
-
-  &[hidden] {
-    display: none;
+  &[style*="height"] > textarea {
+    min-height: 40px;
   }
 }
 
@@ -85,53 +132,92 @@ button {
   box-sizing: border-box;
   min-width: 0;
   padding: 14px 16px 16px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--card);
+  backdrop-filter: blur(18px) saturate(1.2);
   box-shadow:
     0 0 0 1px var(--line),
-    0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.3));
-  border-top: 3px solid color-mix(in srgb, var(--accent) 0%, transparent);
-  animation: rise 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  position: relative;
+    0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.3)),
+    0 10px 30px -18px light-dark(rgba(20, 18, 40, 0.18), rgba(0, 0, 0, 0.6));
+  border-top: 3px solid transparent;
+  animation: rise 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 
   &[style*="--accent"] {
     border-top-color: var(--accent);
   }
 
-  &.wide {
-    grid-column: span 2;
-  }
-
-  &:nth-child(2) { animation-delay: 30ms; }
-  &:nth-child(3) { animation-delay: 60ms; }
-  &:nth-child(4) { animation-delay: 90ms; }
-  &:nth-child(n + 5) { animation-delay: 120ms; }
+  &:nth-child(2) { animation-delay: 50ms; }
+  &:nth-child(3) { animation-delay: 100ms; }
+  &:nth-child(4) { animation-delay: 150ms; }
+  &:nth-child(5) { animation-delay: 200ms; }
+  &:nth-child(n + 6) { animation-delay: 250ms; }
 }
 
-/* Free layout: each card keeps the place and size the user gave it. */
-.grid.free {
-  display: block;
-  position: relative;
+/* The clock is a widget too, just a quiet one: no card until you touch it. */
+.card.clock-card {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  border-top-color: transparent;
 
-  > .card {
+  &:hover,
+  &.dragging {
+    background: color-mix(in srgb, var(--card) 55%, transparent);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  > .card-head {
     position: absolute;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    animation: none;
+    top: 8px;
+    inset-inline-end: 10px;
     margin: 0;
   }
+}
 
-  > .card[style*="height"] > :is(ul, .text, blockquote) {
-    min-height: 0;
-    overflow: auto;
-  }
+.clock-greeting {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
 
-  > .card > textarea {
-    flex: 1;
-    min-height: 60px;
-    resize: none;
+.clock-time {
+  margin: 0;
+  font-size: clamp(44px, 9cqi, 96px);
+  font-weight: 250;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, var(--fg) 30%, color-mix(in oklab, var(--accent) 45%, var(--fg)));
+  background-clip: text;
+  color: transparent;
+
+  &.ticked {
+    animation: settle 600ms cubic-bezier(0.22, 1, 0.36, 1);
   }
+}
+
+.clock-card {
+  container-type: inline-size;
+}
+
+.clock-date {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+
+  #space-name {
+    color: var(--fg);
+    font-weight: 600;
+  }
+}
+
+button {
+  font: inherit;
+  color: inherit;
 }
 
 .card {
@@ -154,18 +240,38 @@ button {
 }
 
 .card.dragging {
-  z-index: 2;
+  z-index: 3;
   cursor: grabbing;
   box-shadow:
-    0 0 0 1px var(--line),
-    0 12px 32px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5));
+    0 0 0 1px color-mix(in srgb, var(--accent) 35%, var(--line)),
+    0 18px 44px -10px light-dark(rgba(20, 18, 40, 0.24), rgba(0, 0, 0, 0.65));
 }
 
-.grid.arranging {
+.card.moving {
+  scale: 1.015;
+}
+
+.card.dropped {
+  animation: drop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes drop {
+  40% {
+    scale: 0.992;
+  }
+}
+
+/* While arranging, everything else steps back a little. */
+.canvas.arranging > .card:not(.dragging) {
+  opacity: 0.86;
+  transition: opacity 160ms ease;
+}
+
+.canvas.arranging {
   user-select: none;
 }
 
-.grid.arranging.snap {
+.canvas.arranging.snap {
   --guide: light-dark(rgba(79, 91, 213, 0.06), rgba(139, 147, 255, 0.07));
   background: repeating-linear-gradient(to right, var(--guide) 0, var(--guide) var(--col), transparent var(--col), transparent var(--step));
   border-radius: 10px;
@@ -187,12 +293,6 @@ button {
 .card:hover > .resize,
 .card.dragging > .resize {
   opacity: 1;
-}
-
-@media (max-width: 620px) {
-  .card.wide {
-    grid-column: auto;
-  }
 }
 
 .card-head {
@@ -391,7 +491,6 @@ textarea {
 }
 
 .row > button,
-.actions > button,
 .prompt > button {
   height: 30px;
   padding: 0 12px;
@@ -424,12 +523,38 @@ button.link {
   }
 }
 
-/* ----------------------------------------------------------- actions */
+/* -------------------------------------------------------------- dock */
 
-.actions {
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  translate: -50% 0;
+  z-index: 5;
   display: flex;
   gap: 8px;
-  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms backwards;
+  padding: 5px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 24px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.35));
+  backdrop-filter: blur(14px) saturate(1.3);
+  animation: dock-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 160ms backwards;
+
+  > button {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    cursor: default;
+    transition: background-color 120ms ease, scale 120ms ease-out;
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
 }
 
 kbd {
@@ -512,7 +637,30 @@ kbd {
 @keyframes rise {
   from {
     opacity: 0;
-    translate: 0 6px;
+    translate: 0 10px;
+    scale: 0.985;
+  }
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    translate: -50% 12px;
+  }
+}
+
+@keyframes drift {
+  50% {
+    translate: 3vw 2vh;
+    scale: 1.08;
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 0.4;
+    translate: 0 -3px;
+    filter: blur(2px);
   }
 }
 
@@ -537,7 +685,7 @@ button:active {
   }
 }
 
-@media (max-width: 583px) {
+@media (max-width: 420px) {
   .card {
     cursor: auto;
   }

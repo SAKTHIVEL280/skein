@@ -12,39 +12,34 @@
   <script defer src="chrome://browser/content/skein/empty.js"></script>
 </head>
 <body>
-  <main>
-    <header id="hero">
-      <div id="clock" class="clock" aria-live="off"></div>
-      <div class="date"><span id="date"></span><span id="space-sep"> · </span><span id="space-name"></span></div>
-    </header>
+  <div id="backdrop" aria-hidden="true"><span class="glow one"></span><span class="glow two"></span></div>
 
-    <section id="grid" class="grid" aria-label="Widgets"></section>
+  <main id="grid" class="canvas" aria-label="Home"></main>
 
-    <footer class="actions">
-      <button id="new-tab" type="button">New tab <kbd>Ctrl</kbd><kbd>T</kbd></button>
-      <button id="add-widget" type="button" aria-haspopup="true" aria-expanded="false">Widgets</button>
-    </footer>
+  <footer class="dock">
+    <button id="new-tab" type="button">New tab <kbd>Ctrl</kbd><kbd>T</kbd></button>
+    <button id="add-widget" type="button" aria-haspopup="true" aria-expanded="false">Widgets</button>
+  </footer>
 
-    <div id="widget-menu" class="menu" hidden>
-      <p class="menu-label">On this page</p>
-      <label><input type="checkbox" data-pref="skein.home.clock"> Clock</label>
-      <label><input type="checkbox" data-pref="skein.home.tasks"> Tasks</label>
-      <label><input type="checkbox" data-pref="skein.home.note"> Note</label>
-      <label><input type="checkbox" data-pref="skein.home.focus"> Focus</label>
-      <p class="menu-label">Layout</p>
-      <p class="menu-hint">Drag a widget to move it. Drag its corner to resize it.</p>
-      <label><input type="checkbox" id="snap"> Snap to grid</label>
-      <button id="reset-layout" class="link" type="button">Reset layout</button>
-      <p class="menu-label">Home page</p>
-      <label><input type="radio" name="scope" value="space"> A Home for each space</label>
-      <label><input type="radio" name="scope" value="browser"> One Home for all spaces</label>
-      <p class="menu-label">Made by your agent</p>
-      <p class="menu-hint">Ask your coding agent for any widget: links, lists, clocks, countdowns, quotes. Skein checks it before it appears here.</p>
-      <div class="prompt">
-        <code id="agent-prompt">use /skein to add a home widget with links to my team's docs</code>
-        <button id="copy-prompt" type="button">Copy</button>
-      </div>
+  <div id="widget-menu" class="menu" hidden>
+    <p class="menu-label">On this page</p>
+    <label><input type="checkbox" data-pref="skein.home.clock"> Clock</label>
+    <label><input type="checkbox" data-pref="skein.home.tasks"> Tasks</label>
+    <label><input type="checkbox" data-pref="skein.home.note"> Note</label>
+    <label><input type="checkbox" data-pref="skein.home.focus"> Focus</label>
+    <p class="menu-label">Layout</p>
+    <p class="menu-hint">The whole page is yours: drag a widget anywhere, drag its corner to resize it. Widgets never overlap.</p>
+    <label><input type="checkbox" id="snap"> Snap to grid</label>
+    <button id="reset-layout" class="link" type="button">Reset layout</button>
+    <p class="menu-label">Home page</p>
+    <label><input type="radio" name="scope" value="space"> A Home for each space</label>
+    <label><input type="radio" name="scope" value="browser"> One Home for all spaces</label>
+    <p class="menu-label">Made by your agent</p>
+    <p class="menu-hint">Ask your coding agent for any widget: links, lists, clocks, countdowns, quotes. Skein checks it before it appears here.</p>
+    <div class="prompt">
+      <code id="agent-prompt">use /skein to add a home widget with links to my team's docs</code>
+      <button id="copy-prompt" type="button">Copy</button>
     </div>
-  </main>
+  </div>
 </body>
 </html>
