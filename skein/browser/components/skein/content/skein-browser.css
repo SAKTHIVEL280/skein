@@ -2122,6 +2122,12 @@ tab-group[skein-space-hidden] {
   }
 }
 
+/* Customize mode: the empty overflow list keeps its drop space but not
+ * Firefox's mascot drawing. */
+#customization-panelHolder > #widget-overflow-fixed-list::before {
+  background-image: none !important;
+}
+
 @media -moz-pref("skein.ui.zen") {
   /* Firefox's menu bar never shows (Alt, F10, the toolbar menu), as in Zen
    * (src/zen/common/styles/zen-sidebar.css): everything it holds is in the
