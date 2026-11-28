@@ -131,6 +131,19 @@ pref("skein.home.note", true);
 pref("skein.home.focus", true);
 pref("skein.home.scope", "space");
 pref("skein.home.grid", false);
+// Top bar: joins the sidebar with outward corners; can be kept out for good.
+pref("skein.ui.topBarJoin", true);
+pref("skein.ui.topBarPinned", false);
+// Reveal hidden bars when the pointer reaches or leaves through a window edge.
+pref("skein.ui.edgeReveal", true);
+// Closing an Essential or a pin unloads it instead (it stays in the sidebar).
+pref("skein.tabs.keepPinnedOnClose", true);
+// A picture of the window for the agent after each apply (page area blanked). Off until the user opts in.
+pref("skein.agent.preview", false);
+// One application: private windows group with Skein on the taskbar, and no
+// separate "Private Browsing" shortcut is created. Private browsing is a
+// toggle in the sidebar's ⋯ menu.
+pref("browser.privateWindowSeparation.enabled", false);
 // Settings: no "new look" promo banner.
 pref("browser.settings-redesign.promo.dismissed", true);
 // Settings: no "Firefox Labs" pane.

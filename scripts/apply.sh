@@ -30,4 +30,24 @@ sed -i 's/Firefox/Skein/g' "$ENGINE/browser/locales/en-US/chrome/overrides/appst
 # The address bar's local results group is labelled with a Mozilla product name.
 sed -i 's/^-firefox-suggest-brand-name = .*/-firefox-suggest-brand-name = Suggestions/' "$ENGINE/toolkit/locales/en-US/toolkit/branding/brandings.ftl"
 
+# One application on Windows: the installer does not add a second "Private
+# Browsing" Start menu entry (private browsing is a toggle inside Skein).
+sed -i 's/StrCpy \$AddPrivateBrowsingSC "1"/StrCpy $AddPrivateBrowsingSC "0"/' "$ENGINE/browser/installer/windows/nsis/installer.nsi"
+
+# The Windows resource compiler does not track the .ico files it embeds, so a
+# new logo never reaches skein.exe / private_browsing.exe in an existing
+# objdir. Drop the compiled resources whenever the branding icons are newer.
+for objdir in "$ROOT"/obj-skein*; do
+  for res in "$objdir"/browser/app/*.res "$objdir"/browser/app/pbproxy/*.res; do
+    [ -e "$res" ] || continue
+    for ico in "$ROOT"/skein/browser/branding/skein/*.ico; do
+      if [ "$ico" -nt "$res" ]; then
+        echo "branding changed: rebuilding $(basename "$res")"
+        rm -f "$res"
+        break
+      fi
+    done
+  done
+done
+
 echo "Skein overlay and patches are in place."

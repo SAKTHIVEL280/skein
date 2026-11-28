@@ -37,6 +37,19 @@ label to "Suggestions" in `toolkit/locales/en-US/toolkit/branding/brandings.ftl`
 Both are a `sed`, not a patch file, so they survive
 upstream wording changes.
 
+Two more Windows-only edits in `scripts/apply.sh`:
+
+- `browser/installer/windows/nsis/installer.nsi`: `$AddPrivateBrowsingSC`
+  defaults to `0`, so the installer adds no second "Skein Private Browsing"
+  Start-menu entry. Private browsing is a toggle inside Skein (⋯ menu), and
+  `browser.privateWindowSeparation.enabled` is false so private windows share
+  the taskbar entry and icon of the one application.
+- The Windows resource compiler does not track the `.ico` files it embeds, so
+  an objdir built before a logo change keeps the old icon in `skein.exe` and
+  `private_browsing.exe`. `apply.sh` deletes the compiled `.res` files
+  whenever a branding `.ico` is newer, which makes the next build embed the
+  current logo.
+
 ## Build configuration (not patches)
 
 `mozconfigs/common.mozconfig`: `--with-app-name=skein`,
