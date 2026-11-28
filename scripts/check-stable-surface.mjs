@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const engine = path.resolve(process.argv[2] || path.join(root, "engine"));
 const mod = p => path.join(root, "skein/browser/components/skein", p);
 const { TOKENS, REGIONS, BASE_VERSION } = await import(mod("SkeinSurface.sys.mjs"));
-const { PROTECTED_TOKENS, CONTAINER_TOKENS, ALLOWED_PREFS } = await import(mod("SkeinValidator.sys.mjs"));
+const { PROTECTED_TOKENS, CONTAINER_TOKENS, SHELL_TOKENS, ALLOWED_PREFS } = await import(mod("SkeinValidator.sys.mjs"));
 
 const SEARCH_DIRS = ["browser/base/content", "browser/components", "browser/themes", "browser/app/profile", "toolkit/themes/shared", "toolkit/content", "toolkit/components/prompts", "modules/libpref/init"];
 
@@ -38,8 +38,12 @@ for (const [token, { maps }] of Object.entries(TOKENS)) {
 
 function selectorExists(selector) {
   const name = selector.slice(1);
+  // Skein's own interface is built by Skein's own code.
   if (name.startsWith("skein-")) {
     return true;
+  }
+  if (name === "sidebar-container") {
+    return found(`id="sidebar-container"`) || found(`"sidebar-container"`);
   }
   return selector.startsWith("#") ? found(`id="${name}"`) || found(`"${name}"`) : found(`\\b${name}\\b`, false);
 }
@@ -52,7 +56,7 @@ for (const region of REGIONS) {
 
 // Validator token lists: a stale entry is harmless but worth pruning; these
 // are warnings, because several are class names assigned from script.
-for (const token of [...PROTECTED_TOKENS, ...CONTAINER_TOKENS]) {
+for (const token of [...PROTECTED_TOKENS, ...CONTAINER_TOKENS, ...SHELL_TOKENS]) {
   if (!token.startsWith("skein-") && !found(`\\b${token}\\b`, false)) {
     warn.push(`validator token "${token}" no longer appears in the tree`);
   }

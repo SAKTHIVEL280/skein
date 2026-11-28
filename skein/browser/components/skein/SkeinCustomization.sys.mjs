@@ -45,6 +45,11 @@ const ASSET_MIME = {
   woff2: "font/woff2",
 };
 const TEXT_FILE_RE = /(^|\/)(skein\.json|skill\.json|chrome\.css|layout\.json|prefs\.json|keybindings\.json|widgets\.json)$/;
+// Files at the top of the folder that Skein writes for the agent, or that the
+// agent writes to talk to Skein (.request.json). Never part of a bundle.
+const isAgentFile = rel => rel === "SKILL.md" || /^\.[^/]*$/.test(rel);
+const REQUEST_FILE = ".request.json";
+const PREF_PREVIEW = "skein.agent.preview";
 
 /**
  * Elements checked after every apply. "hit" additionally requires that
@@ -61,7 +66,9 @@ const INTEGRITY_TARGETS = [
   { selector: "#tracking-protection-icon-container", hit: true },
   // The page itself: nothing from a skill may be painted over web content.
   { selector: "#tabbrowser-tabpanels" },
-  { selector: "browser[selected]", selectedBrowser: true, hit: true, exact: true, grid: 5 },
+  // Points start 16px in: the card's rounded corners, and the top bar's
+  // curved corners that tuck into them, are not the page.
+  { selector: "browser[selected]", selectedBrowser: true, hit: true, exact: true, grid: 5, inset: 16 },
 ];
 
 const KEYCODES = {
@@ -240,9 +247,12 @@ export const SkeinCustomization = {
     if (!(await IOUtils.exists(rootFile))) {
       await IOUtils.writeUTF8(rootFile, JSON.stringify({ formatVersion: 1, enabled: [] }, null, 2) + "\n");
     }
-    const skillMd = PathUtils.join(this.dir, "SKILL.md");
-    if (!(await IOUtils.exists(skillMd))) {
+    // SKILL.md and the helper scripts are Skein's, regenerated for this
+    // version of Skein on every start.
+    try {
       await this.writeAgentDocs();
+    } catch (e) {
+      console.error("Skein: could not write SKILL.md", e);
     }
     try {
       await this.installAgentSkills();
@@ -297,7 +307,21 @@ export const SkeinCustomization = {
   /** (Re)generate SKILL.md, the instruction file agents read before editing. */
   async writeAgentDocs() {
     const text = await lazy.SkeinAgentDocs.build({ dir: this.dir });
-    await IOUtils.writeUTF8(PathUtils.join(this.dir, "SKILL.md"), text);
+    const write = async (path, body) => {
+      let old = null;
+      try {
+        old = await IOUtils.readUTF8(path);
+      } catch (e) {}
+      if (old !== body) {
+        await IOUtils.writeUTF8(path, body);
+      }
+    };
+    await write(PathUtils.join(this.dir, "SKILL.md"), text);
+    const tools = PathUtils.join(this.dir, ".skein");
+    await IOUtils.makeDirectory(tools, { ignoreExisting: true });
+    for (const [name, body] of Object.entries(lazy.SkeinAgentDocs.tools())) {
+      await write(PathUtils.join(tools, name), body);
+    }
   },
 
   /**
@@ -377,7 +401,7 @@ export const SkeinCustomization = {
 
   _signature(entries) {
     return entries
-      .filter(e => e.rel !== ".status.json" && e.rel !== "SKILL.md")
+      .filter(e => !isAgentFile(e.rel))
       .map(e => `${e.rel}:${e.size}:${e.mtime}`)
       .join("|");
   },
@@ -394,7 +418,7 @@ export const SkeinCustomization = {
       errors.push({ file: "", code: "too-many-files", message: `More than ${MAX_FILES} files in the customization folder.` });
     }
     for (const entry of entries) {
-      if (entry.rel === ".status.json" || entry.rel === "SKILL.md") {
+      if (isAgentFile(entry.rel)) {
         continue;
       }
       let isLink = entry.type !== "regular";
@@ -440,6 +464,9 @@ export const SkeinCustomization = {
     if (this._busy) {
       return;
     }
+    if (await this._takeRequest()) {
+      return;
+    }
     let entries;
     try {
       entries = await this._listFolder();
@@ -449,6 +476,81 @@ export const SkeinCustomization = {
     if (this._signature(entries) !== this._lastSignature) {
       await this.reload("folder-changed", entries);
     }
+  },
+
+  /**
+   * An agent asked for an answer now (.skein/apply.py or apply.mjs write
+   * .request.json): { "id": "...", "dryRun": false }. Apply (or, for a dry
+   * run, only validate) and put the id in the answer, so the agent knows the
+   * status it reads is for its own edit. Returns true when one was handled.
+   */
+  async _takeRequest() {
+    const path = PathUtils.join(this.dir, REQUEST_FILE);
+    if (!(await IOUtils.exists(path))) {
+      return false;
+    }
+    let request = null;
+    try {
+      const text = await IOUtils.readUTF8(path, { maxBytes: 4096 });
+      request = JSON.parse(text);
+    } catch (e) {}
+    await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+    const id = typeof request?.id === "string" ? request.id.slice(0, 64) : "";
+    if (request?.dryRun) {
+      await this._dryRun(id);
+    } else {
+      this._requestId = id;
+      await this.reload("request");
+    }
+    return true;
+  },
+
+  /** Validate the folder as it is now, without applying it. */
+  async _dryRun(id) {
+    const out = { request: id, dryRun: true, time: new Date().toISOString() };
+    try {
+      const { files, errors } = await this._readFolder(await this._listFolder());
+      let result = errors.length ? { ok: false, errors, warnings: [] } : validateBundle(files);
+      if (result.ok) {
+        for (const space of lazy.SkeinSpaces.spaceNames()) {
+          const r = validateBundle(files, { space });
+          if (!r.ok) {
+            result = { ...result, ok: false, errors: r.errors };
+            break;
+          }
+        }
+      }
+      Object.assign(out, {
+        ok: result.ok,
+        wouldEnable: result.ok ? result.resolved.enabled : [],
+        changed: this._changedFiles(files),
+        errors: result.errors || [],
+        warnings: result.warnings || [],
+        note: "Validation only. Layout and integrity are checked when the change is applied.",
+      });
+    } catch (e) {
+      Object.assign(out, { ok: false, errors: [{ file: "", code: "internal", message: String(e) }] });
+    }
+    await IOUtils.writeUTF8(PathUtils.join(this.dir, ".dry-run.json"), JSON.stringify(out, null, 2) + "\n").catch(() => {});
+  },
+
+  /** Paths added, changed or removed relative to what is applied now. */
+  _changedFiles(files) {
+    const before = this._appliedFiles || new Map();
+    const changed = [];
+    for (const [rel, text] of files) {
+      if (!before.has(rel)) {
+        changed.push({ file: rel, change: "added" });
+      } else if (before.get(rel) !== text) {
+        changed.push({ file: rel, change: "changed" });
+      }
+    }
+    for (const rel of before.keys()) {
+      if (!files.has(rel)) {
+        changed.push({ file: rel, change: "removed" });
+      }
+    }
+    return changed.slice(0, 100);
   },
 
   /**
@@ -486,12 +588,14 @@ export const SkeinCustomization = {
         }
       }
       if (!result.ok) {
+        this._lastChanged = this._changedFiles(files);
         // Keep whatever was applied before; an invalid edit changes nothing.
         this._setStatus({ state: "rejected", errors: result.errors, warnings: result.warnings || [], integrity: [], enabled: this.status.enabled });
         return;
       }
 
       const hash = this._bundleHash(files, assets);
+      this._lastChanged = this._changedFiles(files);
       const previous = { files: this._appliedFiles, assets: this._appliedAssets, hash: this._appliedHash };
       for (const win of lazy.BrowserWindowTracker.orderedWindows) {
         await this._ensureBaseline(win);
@@ -504,7 +608,14 @@ export const SkeinCustomization = {
       if (integrity.length) {
         this._applyBundle(previous.files || new Map(), previous.assets || new Map());
         this._appliedHash = previous.hash;
-        this._setStatus({ state: "integrity-failed", errors: [], warnings: result.warnings, integrity, enabled: this.status.enabled });
+        this._setStatus({
+          state: "integrity-failed",
+          errors: [],
+          warnings: result.warnings,
+          integrity,
+          enabled: this.status.enabled,
+          fallback: previous.hash ? "the previous working customization is applied again" : "no customization is applied",
+        });
         return;
       }
       this._appliedHash = hash;
@@ -541,16 +652,164 @@ export const SkeinCustomization = {
   _setStatus(partial) {
     this.status = { ...partial, time: Date.now(), dir: this.dir, safeMode: this.safeMode, appliedHash: this._appliedHash };
     Services.obs.notifyObservers(null, TOPIC_CHANGED);
-    // Let the agent read the outcome of its edit.
-    const forAgent = {
-      state: this.status.state,
-      time: new Date(this.status.time).toISOString(),
-      enabled: this.status.enabled,
-      errors: this.status.errors,
-      warnings: this.status.warnings,
-      integrity: this.status.integrity,
+    const request = this._requestId;
+    this._requestId = undefined;
+    const changed = this._lastChanged || [];
+    this._lastChanged = null;
+    // Let the agent read the outcome of its edit, and what is on screen.
+    const write = async () => {
+      let layout = null;
+      try {
+        layout = this.layoutState();
+      } catch (e) {
+        layout = { error: String(e) };
+      }
+      const preview = await this._writePreview().catch(() => null);
+      const forAgent = {
+        state: this.status.state,
+        time: new Date(this.status.time).toISOString(),
+        ...(request !== undefined ? { request } : {}),
+        enabled: this.status.enabled,
+        changed,
+        errors: this.status.errors,
+        warnings: this.status.warnings,
+        integrity: this.status.integrity,
+        ...(this.status.fallback ? { fallback: this.status.fallback } : {}),
+        layout,
+        preview,
+      };
+      await IOUtils.writeUTF8(PathUtils.join(this.dir, ".status.json"), JSON.stringify(forAgent, null, 2) + "\n");
     };
-    IOUtils.writeUTF8(PathUtils.join(this.dir, ".status.json"), JSON.stringify(forAgent, null, 2) + "\n").catch(() => {});
+    this._statusWrite = (this._statusWrite || Promise.resolve()).then(write).catch(() => {});
+  },
+
+  /**
+   * What the user sees in the front window: which layout, what is shown or
+   * tucked away, and where. Read-only and free of page content (no titles,
+   * no addresses).
+   */
+  layoutState() {
+    const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
+    if (!win || !this._isEligible(win)) {
+      return { window: "none" };
+    }
+    // Measure where bars end up, not where a slide happens to be.
+    const utils = win.windowUtils;
+    const still = "data:text/css;charset=utf-8," + encodeURIComponent("*, *::before, *::after { transition: none !important; animation: none !important; }");
+    try {
+      utils.loadSheetUsingURIString(still, utils.AGENT_SHEET);
+      return this._layoutStateNow(win);
+    } finally {
+      try {
+        utils.removeSheetUsingURIString(still, utils.AGENT_SHEET);
+      } catch (e) {}
+    }
+  },
+
+  _layoutStateNow(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const P = Services.prefs;
+    const box = el => {
+      if (!el) {
+        return null;
+      }
+      const r = el.getBoundingClientRect();
+      const x = Math.max(0, r.left), y = Math.max(0, r.top);
+      const w = Math.max(0, Math.min(win.innerWidth, r.right) - x), h = Math.max(0, Math.min(win.innerHeight, r.bottom) - y);
+      const cs = win.getComputedStyle(el);
+      const onScreen = w >= 4 && h >= 4 && cs.display !== "none" && cs.visibility === "visible" && parseFloat(cs.opacity) > 0.05;
+      return { onScreen, x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+    };
+    const zen = P.getBoolPref("skein.ui.zen", true);
+    const vertical = P.getBoolPref("sidebar.verticalTabs", false);
+    const compact = root.hasAttribute("skein-compact");
+    const hidden = root.hasAttribute("skein-sidebar-hidden");
+    const sidebarEl = root.hasAttribute("skein-sidebar-toolbar") ? doc.getElementById("sidebar-container") || doc.querySelector("sidebar-main") : doc.querySelector("sidebar-main");
+    const topBar = doc.getElementById("skein-topbar");
+    const topBarMode = !P.getBoolPref("skein.ui.topBar", true) || !zen ? "off" : P.getBoolPref("skein.ui.topBarPinned", false) ? "pinned" : "reveal";
+    const card = doc.getElementById("tabbrowser-tabbox");
+    const space = lazy.SkeinSpaces.activeSpace?.(win);
+    return {
+      window: {
+        width: win.innerWidth,
+        height: win.innerHeight,
+        state: root.hasAttribute("inFullscreen") ? "fullscreen" : root.getAttribute("sizemode") || "normal",
+        colorScheme: win.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+      },
+      look: zen ? "skein" : "stock firefox",
+      tabs: vertical ? "vertical (sidebar)" : "horizontal (strip above the page)",
+      toolbar: root.hasAttribute("skein-sidebar-toolbar") ? "top of the sidebar" : "above the page",
+      addressBar: P.getBoolPref("skein.ui.sidebarUrlbar", false) || !root.hasAttribute("skein-sidebar-toolbar") ? "always shown in the toolbar" : "floats over the page when used (Ctrl+L / Ctrl+T)",
+      sidebar: {
+        side: root.hasAttribute("skein-sidebar-end") ? "right" : "left",
+        mode: hidden ? "hidden (slides in from the edge)" : compact ? "compact (slides in from the edge)" : "always shown",
+        selector: root.hasAttribute("skein-sidebar-toolbar") ? "#sidebar-container" : "sidebar-main",
+        ...box(sidebarEl),
+      },
+      topBar: {
+        mode: topBarMode,
+        joined: P.getBoolPref("skein.ui.topBarJoin", true),
+        shownNow: !!box(topBar)?.onScreen && (topBar.getBoundingClientRect().bottom > 8),
+        ...(box(topBar) || {}),
+      },
+      pageCard: box(card),
+      bookmarksBar: P.getStringPref("browser.toolbars.bookmarks.visibility", "never"),
+      activeSpace: space ? { name: space.name, color: space.color, theme: space.theme?.style || "soft" } : null,
+      rootAttributes: [...root.attributes].map(a => a.name).filter(n => n.startsWith("skein-") && n !== "skein-space").sort(),
+    };
+  },
+
+  /**
+   * Opt-in (pref skein.agent.preview, off by default): a picture of the
+   * front window for the agent, with everything that could show what the
+   * user browses painted over: the page, the address, tab titles and icons,
+   * notes, media titles. Written to .preview.png in this folder.
+   */
+  async _writePreview() {
+    const path = PathUtils.join(this.dir, ".preview.png");
+    if (!Services.prefs.getBoolPref(PREF_PREVIEW, false)) {
+      await IOUtils.remove(path, { ignoreAbsent: true });
+      return null;
+    }
+    const win = lazy.BrowserWindowTracker.getTopWindow({ private: false });
+    if (!win || !this._isEligible(win) || win.windowState === win.STATE_MINIMIZED) {
+      return null;
+    }
+    // Let the change paint first.
+    await new Promise(r => win.requestAnimationFrame(() => win.setTimeout(r, 120)));
+    const doc = win.document;
+    const scale = Math.min(1, 1280 / win.innerWidth);
+    const area = new win.DOMRect(0, 0, win.innerWidth, win.innerHeight);
+    const bitmap = await win.browsingContext.currentWindowGlobal.drawSnapshot(area, scale, "rgb(128, 128, 128)");
+    const canvas = new win.OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const blank = (rect, label) => {
+      if (!rect || rect.width < 1 || rect.height < 1) {
+        return;
+      }
+      ctx.fillStyle = "#808080";
+      ctx.fillRect(rect.left * scale, rect.top * scale, rect.width * scale, rect.height * scale);
+      if (label && rect.width > 80 && rect.height > 24) {
+        ctx.fillStyle = "#5a5a5a";
+        ctx.font = `${Math.round(14 * scale)}px sans-serif`;
+        ctx.fillText(label, (rect.left + 12) * scale, (rect.top + 22) * scale);
+      }
+    };
+    blank(doc.getElementById("tabbrowser-tabpanels")?.getBoundingClientRect(), "page (hidden from the agent)");
+    for (const el of doc.querySelectorAll(
+      "#urlbar-input, .urlbar-input-box, #identity-box, .tabbrowser-tab .tab-content, #skein-notes, #skein-media, #skein-glance-bar, .urlbarView, #PersonalToolbar #PlacesToolbarItems"
+    )) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+        blank(r);
+      }
+    }
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    await IOUtils.write(path, new Uint8Array(await blob.arrayBuffer()));
+    return { file: ".preview.png", width: canvas.width, height: canvas.height, blanked: "page area, address bar, tab titles and icons, notes, media and bookmarks" };
   },
 
   /* ---------------------------------------------------------------- apply */
@@ -577,12 +836,17 @@ export const SkeinCustomization = {
     return this._resolvedCache.get(key);
   },
 
-  /** Validated home widgets for the window's active space (agent-made). */
-  homeWidgets(win) {
+  /**
+   * Validated home widgets (agent-made) for a space, by name. Without a
+   * space argument: the window's active space. With `undefined`: only the
+   * widgets that are not tied to a space (the one Home shared by all).
+   */
+  homeWidgets(win, ...space) {
     if (!this._appliedFiles || this.safeMode) {
       return [];
     }
-    return (this._resolvedFor(lazy.SkeinSpaces.activeSpaceName(win))?.widgets || []).map(w => ({ ...w }));
+    const name = space.length ? space[0] : lazy.SkeinSpaces.activeSpaceName(win);
+    return (this._resolvedFor(name)?.widgets || []).map(w => ({ ...w }));
   },
 
   /** Called by SkeinSpaces when a window switches space. */
@@ -636,6 +900,15 @@ export const SkeinCustomization = {
       }
       if (layout.toolbar.bookmarksBar) {
         target["browser.toolbars.bookmarks.visibility"] = layout.toolbar.bookmarksBar;
+      }
+    }
+    if (layout.topBar) {
+      if (layout.topBar.mode) {
+        target["skein.ui.topBar"] = layout.topBar.mode !== "off";
+        target["skein.ui.topBarPinned"] = layout.topBar.mode === "pinned";
+      }
+      if (layout.topBar.join !== undefined) {
+        target["skein.ui.topBarJoin"] = layout.topBar.join;
       }
     }
     if (layout.density) {
@@ -897,9 +1170,10 @@ export const SkeinCustomization = {
     if (target.hit) {
       const points = [];
       if (target.grid) {
+        const pad = target.inset || 4;
         for (let i = 0; i < target.grid; i++) {
           for (let j = 0; j < target.grid; j++) {
-            points.push([rect.left + 4 + ((rect.width - 8) * i) / (target.grid - 1), rect.top + 4 + ((rect.height - 8) * j) / (target.grid - 1)]);
+            points.push([rect.left + pad + ((rect.width - 2 * pad) * i) / (target.grid - 1), rect.top + pad + ((rect.height - 2 * pad) * j) / (target.grid - 1)]);
           }
         }
       } else {
@@ -920,6 +1194,49 @@ export const SkeinCustomization = {
   },
 
   /**
+   * Is each auto-hiding bar tucked away right now? "hidden", "shown", or
+   * absent when it cannot tell (pinned, switched off, pointer on it).
+   */
+  _revealState(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const out = new Map();
+    const visibleArea = el => {
+      const r = el.getBoundingClientRect();
+      const cs = win.getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility !== "visible" || parseFloat(cs.opacity) < 0.05) {
+        return 0;
+      }
+      const w = Math.min(win.innerWidth, r.right) - Math.max(0, r.left);
+      const h = Math.min(win.innerHeight, r.bottom) - Math.max(0, r.top);
+      return w > 0 && h > 0 ? { w, h, bottom: r.bottom } : 0;
+    };
+    const engaged = el => el.matches(":hover, :focus-within, [revealed], [open], :has([open])");
+    const bar = doc.getElementById("skein-topbar");
+    if (
+      bar &&
+      Services.prefs.getBoolPref("skein.ui.zen", true) &&
+      Services.prefs.getBoolPref("skein.ui.topBar", true) &&
+      !root.hasAttribute("skein-topbar-pinned") &&
+      !root.hasAttribute("inFullscreen") &&
+      !root.hasAttribute("skein-edge-reveal") &&
+      !engaged(bar)
+    ) {
+      const a = visibleArea(bar);
+      out.set("#skein-topbar", a && a.bottom > 10 && a.h > 10 ? "shown" : "hidden");
+    }
+    if ((root.hasAttribute("skein-compact") || root.hasAttribute("skein-sidebar-hidden")) && !root.hasAttribute("skein-edge-reveal") && !root.hasAttribute("skein-sidebar-held")) {
+      const selector = root.hasAttribute("skein-sidebar-toolbar") ? "#sidebar-container" : "sidebar-main";
+      const el = doc.querySelector(selector);
+      if (el && !engaged(el)) {
+        const a = visibleArea(el);
+        out.set(selector, a && a.w > 16 ? "shown" : "hidden");
+      }
+    }
+    return out;
+  },
+
+  /**
    * Compare the live window against its own baseline (the same window with no
    * skill stylesheet). Anything visible in the baseline must stay visible.
    * Returns a list of problems (empty when the window is intact).
@@ -934,20 +1251,34 @@ export const SkeinCustomization = {
     }
     const utils = win.windowUtils;
     // Force every box to take part in hit-testing, so an overlay cannot hide
-    // from elementFromPoint by setting pointer-events: none.
-    const probe = "data:text/css;charset=utf-8," + encodeURIComponent("*, *::before, *::after { pointer-events: auto !important; }");
+    // from elementFromPoint by setting pointer-events: none. Transitions are
+    // off so bars are measured where they end up, not mid-slide.
+    const probe =
+      "data:text/css;charset=utf-8," +
+      encodeURIComponent("*, *::before, *::after { pointer-events: auto !important; transition: none !important; animation: none !important; }");
     const problems = [];
     try {
       utils.removeSheetUsingURIString(state.sheetURI, utils.AUTHOR_SHEET);
       utils.loadSheetUsingURIString(probe, utils.AGENT_SHEET);
       win.document.documentElement.setAttribute("skein-integrity-probe", "true");
       const baseline = this._measure(win);
+      const revealBefore = this._revealState(win);
       utils.loadSheetUsingURIString(state.sheetURI, utils.AUTHOR_SHEET);
       const after = this._measure(win);
+      const revealAfter = this._revealState(win);
       for (const [selector, before] of baseline) {
         const now = after.get(selector);
         if (before === "ok" && now !== "ok") {
           problems.push({ selector, problem: now });
+        }
+      }
+      // Bars that hide until the pointer reaches an edge must still hide.
+      for (const [selector, before] of revealBefore) {
+        if (before === "hidden" && revealAfter.get(selector) === "shown") {
+          problems.push({
+            selector,
+            problem: "stays on screen when it should be hidden (the reveal on hover is broken). position, inset, translate, opacity or display on it probably override Skein's reveal",
+          });
         }
       }
     } catch (e) {
@@ -971,10 +1302,20 @@ export const SkeinCustomization = {
     // Skein's sidebar layout tucks the address line away; show it while
     // measuring so skills are judged against the real address bar.
     const root = win.document.documentElement;
+    // No fades: the address line must be measured as it ends up, not while
+    // it is still fading in.
+    const utils = win.windowUtils;
+    const still = "data:text/css;charset=utf-8," + encodeURIComponent("*, *::before, *::after { transition: none !important; animation: none !important; }");
     root.setAttribute("skein-integrity-probe", "true");
     try {
+      utils.loadSheetUsingURIString(still, utils.AGENT_SHEET);
+      // Let a space switch finish painting first.
+      await new Promise(r => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
       return await this._textLegibilityNow(win);
     } finally {
+      try {
+        utils.removeSheetUsingURIString(still, utils.AGENT_SHEET);
+      } catch (e) {}
       root.removeAttribute("skein-integrity-probe");
     }
   },
@@ -1016,7 +1357,8 @@ export const SkeinCustomization = {
       }
       const bg = { r: best.r / best.n, g: best.g / best.n, b: best.b / best.n };
       const text = { r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a) };
-      return contrast(text, bg) < 1.5 ? "address bar text cannot be told apart from its background" : "ok";
+      const hex = c => "#" + [c.r, c.g, c.b].map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+      return contrast(text, bg) < 1.5 ? `address bar text (${hex(text)}) cannot be told apart from its background (${hex(bg)})` : "ok";
     } catch (e) {
       return null;
     }

@@ -133,17 +133,13 @@ export const PROTECTED_PREFIXES = [
 ];
 
 /**
- * Ancestors of security UI. Rules naming these may restyle and reorder them,
- * but may not use properties that can hide, shrink or displace them.
+ * Ancestors of security UI that hold the page, its prompts and dialogs, or
+ * the whole window. Rules naming these may restyle and reorder them, but may
+ * not use properties that can hide, shrink or displace them.
  */
 export const CONTAINER_TOKENS = [
   "main-window",
-  "navigator-toolbox",
-  "nav-bar",
-  "nav-bar-customization-target",
   "urlbar-container",
-  "browser",
-  "tabbrowser-tabbox",
   "tabbrowser-tabpanels",
   "mainPopupSet",
   "notifications-toolbar",
@@ -154,6 +150,17 @@ export const CONTAINER_TOKENS = [
   "browserStack",
   "browserSidebarContainer",
 ];
+
+/**
+ * The window's shell: boxes around the address bar and the page that skills
+ * may move, shape and layer freely (position, transforms, clipping, generated
+ * shapes), so looks like a top bar merged with the sidebar are possible. They
+ * may not be hidden outright and may not carry generated text. Whether the
+ * address bar and site identity inside them stay visible, uncovered and
+ * readable is checked on the live window after every apply, and a skill that
+ * fails that check is rolled back.
+ */
+export const SHELL_TOKENS = ["navigator-toolbox", "nav-bar", "nav-bar-customization-target", "browser", "tabbrowser-tabbox"];
 
 /** Properties allowed on PROTECTED_TOKENS selectors. */
 const COSMETIC_PROPS = new Set([
@@ -274,6 +281,9 @@ export const KNOWN_TOKENS = [
   "--skein-panel-bg",
   "--skein-panel-fg",
   "--skein-radius",
+  "--skein-topbar-bg",
+  "--skein-topbar-fg",
+  "--skein-fillet-radius",
 ];
 
 /**
@@ -287,6 +297,7 @@ export const TOKEN_PAIRS = [
   ["--skein-field-bg", "--skein-field-fg"],
   ["--skein-sidebar-bg", "--skein-sidebar-fg"],
   ["--skein-panel-bg", "--skein-panel-fg"],
+  ["--skein-topbar-bg", "--skein-topbar-fg"],
 ];
 const MIN_PAIR_CONTRAST = 3;
 
@@ -343,6 +354,9 @@ export const ALLOWED_PREFS = {
   "skein.ui.zen": "boolean",
   "skein.ui.topSearchBar": "boolean",
   "skein.ui.topBar": "boolean",
+  "skein.ui.topBarPinned": "boolean",
+  "skein.ui.topBarJoin": "boolean",
+  "skein.ui.edgeReveal": "boolean",
   "skein.ui.sidebarUrlbar": "boolean",
   "skein.ui.tabCloseButton": ["hover", "always", "never"],
   "skein.ui.newTabTop": "boolean",
@@ -378,6 +392,10 @@ export const LAYOUT_SCHEMA = {
     bookmarksBar: ["always", "never", "newtab"],
   },
   density: ["compact", "normal", "touch"],
+  topBar: {
+    mode: ["reveal", "pinned", "off"],
+    join: "boolean",
+  },
   spaces: {
     showLabels: "boolean",
   },
@@ -615,11 +633,14 @@ function selectorTokens(selector) {
 const PROTECTED_SET = new Set(PROTECTED_TOKENS.map(t => t.toLowerCase()));
 const PROTECTED_PREFIX_RE = new RegExp(`^(${PROTECTED_PREFIXES.join("|")})`, "i");
 const CONTAINER_SET = new Set(CONTAINER_TOKENS.map(t => t.toLowerCase()));
+const SHELL_SET = new Set(SHELL_TOKENS.map(t => t.toLowerCase()));
 
 /**
  * Classify one complex selector.
  *   "protected"  names security UI anywhere in the selector
- *   "container"  names an ancestor of security UI anywhere in the selector
+ *   "container"  names a container of the page or the window anywhere in the
+ *                selector, or the root itself as the subject
+ *   "shell"      names a shell box (SHELL_TOKENS) anywhere in the selector
  *   "broad"      rightmost compound has no id or class (could match anything)
  *   "normal"     everything else
  */
@@ -631,9 +652,6 @@ export function classifySelector(selector) {
   // Attribute substring selectors can match protected ids without naming them.
   if (/\[\s*(id|class|anonid)\s*[*^$|~]?=/i.test(selector) || /\[\s*(id|class)\s*\]/i.test(selector)) {
     return "protected";
-  }
-  if (tokens.some(t => CONTAINER_SET.has(t)) || /(^|[\s>+~,(]):root\b/i.test(selector) || /\b(html|body|window)\b/i.test(selector.replace(/[#.][A-Za-z0-9_-]+/g, ""))) {
-    return "container";
   }
   // Rightmost compound: text after the last top-level combinator.
   let depth = 0;
@@ -648,9 +666,20 @@ export function classifySelector(selector) {
       cut = i + 1;
     }
   }
-  const subject = selector.slice(cut).replace(/\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, "");
+  const subjectRaw = selector.slice(cut);
+  // The root as an ancestor (:root[skein-compact] .x) only says which layout
+  // is on; the root as the subject is the whole window.
+  const rootSubject = /^:root\b/i.test(subjectRaw.trim()) || /^(html|body|window)\b/i.test(subjectRaw.trim().replace(/[#.][A-Za-z0-9_-]+/g, ""));
+  if (tokens.some(t => CONTAINER_SET.has(t)) || rootSubject || (/:root\b/i.test(selector) && /:(is|where|not|has)\([^)]*:root/i.test(selector))) {
+    return "container";
+  }
+  const subject = subjectRaw.replace(/\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, "");
+  // "#nav-bar > *" could be the address bar's own box: as strict as broad.
   if (!/[#.][A-Za-z_]/.test(subject)) {
     return "broad";
+  }
+  if (tokens.some(t => SHELL_SET.has(t))) {
+    return "shell";
   }
   return "normal";
 }
@@ -776,6 +805,30 @@ function checkCosmeticValue(prop, value) {
     return /^[a-z0-9 ,"'-]+$/.test(v) ? null : "font-family must be a plain list of names";
   }
   return null;
+}
+
+/** Shell boxes may be moved and shaped, but not removed outright. */
+function riskyOnShell(prop, value) {
+  const v = value.trim().toLowerCase().replace(/\s*!important$/, "");
+  switch (prop) {
+    case "all":
+    case "zoom":
+    case "content-visibility":
+    case "-moz-window-opacity":
+    case "-moz-window-transform":
+    case "-moz-user-input":
+    case "-moz-user-focus":
+    case "font-size":
+    case "line-height":
+    case "text-indent":
+      return true;
+    case "display":
+      return /^(none|contents)$/.test(v);
+    case "visibility":
+      return v !== "visible";
+    default:
+      return false;
+  }
 }
 
 function riskyOnContainer(prop, value) {
@@ -909,7 +962,9 @@ function validateDeclarations(body, bodyIndex, selectorClass, ctx) {
       ctx.err(
         "css-custom-property",
         prop.startsWith("--skein-")
-          ? `Unknown Skein token "${prop}". Known tokens: ${KNOWN_TOKENS.join(", ")}.`
+          ? prop.startsWith("--skein-active-")
+            ? `"${prop}" is read-only: use it with var() to match the live theme; set a --skein-* token to change it.`
+            : `Unknown Skein token "${prop}". Known tokens: ${KNOWN_TOKENS.join(", ")}.`
           : `"${prop}" is one of the browser's own variables. Use a --skein-* token, or name private variables --my-*.`,
         at
       );
@@ -940,6 +995,14 @@ function validateDeclarations(body, bodyIndex, selectorClass, ctx) {
       if (cosmeticError) {
         ctx.err("css-protected", `${prop}: ${cosmeticError}.`, at);
       }
+    } else if (selectorClass === "shell") {
+      if (riskyOnShell(prop, value)) {
+        ctx.err(
+          "css-shell",
+          `"${prop}: ${value.slice(0, 40)}" could remove a box that holds the address bar. Move, shape, clip or layer it instead; Skein checks the address bar stays visible.`,
+          at
+        );
+      }
     } else if (selectorClass === "container") {
       if (riskyOnContainer(prop, value)) {
         ctx.err(
@@ -961,7 +1024,7 @@ function validateDeclarations(body, bodyIndex, selectorClass, ctx) {
   validateTokenPairs(tokens, ctx);
 }
 
-const CLASS_RANK = { normal: 0, broad: 1, container: 2, protected: 3 };
+const CLASS_RANK = { normal: 0, broad: 1, shell: 2, container: 3, protected: 4 };
 
 function validateRuleList(rules, ctx, inKeyframes) {
   for (const rule of rules) {
@@ -1028,11 +1091,20 @@ function validateRuleList(rules, ctx, inKeyframes) {
       continue;
     }
     if (/::?(-moz-)?(before|after|backdrop|marker|placeholder|selection)/i.test(rule.prelude) && /\bcontent\s*:/i.test(rule.body)) {
-      // Generated text is allowed, but never on or inside security UI.
+      // Generated text is allowed, but never on or inside security UI. The
+      // shell may have generated shapes (content: ""), never text.
       const cls = splitTopLevel(rule.prelude, ",").map(p => classifySelector(p.text.trim()));
       if (cls.some(c => c === "protected" || c === "container")) {
         ctx.err("css-protected", "Generated content is not allowed on security UI or its containers.", rule.index);
         continue;
+      }
+      const namesShell = splitTopLevel(rule.prelude, ",").some(p => selectorTokens(p.text).some(t => SHELL_SET.has(t.toLowerCase())));
+      if (namesShell) {
+        const values = [...rule.body.matchAll(/\bcontent\s*:\s*([^;]*)/gi)].map(m => m[1].trim().replace(/\s*!important$/i, ""));
+        if (values.some(v => !/^(""|''|none|normal)$/.test(v))) {
+          ctx.err("css-protected", 'Generated text is not allowed around the address bar. Shapes are: use content: "".', rule.index);
+          continue;
+        }
       }
     }
     let worst = "normal";

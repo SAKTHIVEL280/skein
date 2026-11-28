@@ -121,20 +121,46 @@ test("protects prompts, dialogs and downloads", () => {
 });
 
 test("containers cannot be hidden or displaced", () => {
-  bad(`#nav-bar { display: none; }`, "css-container");
-  bad(`#nav-bar { visibility: collapse; }`, "css-container");
-  bad(`#navigator-toolbox { opacity: 0; }`, "css-container");
-  bad(`#navigator-toolbox { max-height: 0; }`, "css-container");
-  bad(`#navigator-toolbox { position: fixed; top: -200px; }`, "css-container");
   bad(`#urlbar-container { width: 0; }`, "css-protected");
   bad(`#main-window { filter: opacity(0); }`, "css-container");
   bad(`:root { visibility: hidden; }`, "css-container");
-  bad(`#browser { transform: translateY(-100vh); }`, "css-container");
-  bad(`#nav-bar { font-size: 0; }`, "css-container");
-  bad(`#nav-bar { clip-path: inset(100%); }`, "css-container");
+  bad(`html { opacity: 0; }`, "css-container");
+  bad(`#tabbrowser-tabpanels { transform: translateY(-100vh); }`, "css-container");
+  bad(`#tabbrowser-tabpanels::after { content: ""; }`, "css-protected");
+  bad(`:is(:root) { opacity: 0; }`, "css-container");
+});
+
+test("shell: may be moved and shaped, never removed or given text", () => {
+  bad(`#nav-bar { display: none; }`, "css-shell");
+  bad(`#nav-bar { visibility: collapse; }`, "css-shell");
+  bad(`#nav-bar { font-size: 0; }`, "css-shell");
+  bad(`#navigator-toolbox { display: contents; }`, "css-shell");
   bad(`#nav-bar > * { display: none; }`);
+  bad(`#nav-bar > * { position: fixed; top: -999px; }`, "css-broad");
   bad(`#nav-bar::before { content: "🔒 bank.example"; }`, "css-protected");
+  bad(`#navigator-toolbox > .x::after { content: "https://bank.example"; }`, "css-protected");
   ok(`#nav-bar { display: flex; position: relative; }`);
+  // The merged look (bug 2.3): reposition, clip and add generated shapes.
+  ok(`#navigator-toolbox { position: fixed; top: 0; left: 260px; right: 0; translate: 0 -100%; opacity: 0; }`);
+  ok(`#navigator-toolbox:hover { translate: 0 0; opacity: 1; }`);
+  ok(`#navigator-toolbox::before { content: ""; position: absolute; top: 100%; left: 0; width: 14px; height: 14px; background: #222; mask: radial-gradient(circle at 100% 100%, transparent 14px, #000 14.5px); }`);
+  ok(`#nav-bar { margin: 6px; border-radius: 12px; overflow: clip; clip-path: inset(0 round 12px); z-index: 3; }`);
+  ok(`#browser { transform: translateY(4px); }`);
+  ok(`#tabbrowser-tabbox { margin-top: 36px; }`);
+});
+
+test("root attributes only qualify a selector", () => {
+  ok(`:root[skein-compact] .tab-close-button { display: none; }`);
+  ok(`:root[skein-sidebar-toolbar] #sidebar-container { position: relative; }`);
+  ok(`:root[skein-compact] #nav-bar { position: absolute; }`);
+  bad(`:root[skein-compact] { opacity: 0; }`, "css-container");
+  bad(`:root[skein-compact] > * { display: none; }`);
+});
+
+test("Skein's own interface is free to shape; reveal is checked live", () => {
+  ok(`#skein-topbar { position: relative !important; translate: none !important; border-radius: 0 0 14px 14px; }`);
+  ok(`.skein-topbar-fillet { display: none; }`);
+  ok(`#skein-topbar::after { content: ""; }`);
 });
 
 test("broad selectors cannot hide things", () => {
@@ -185,7 +211,11 @@ test("token pairs need literal colours with contrast", () => {
 test("classifySelector", () => {
   assert.equal(classifySelector("#urlbar"), "protected");
   assert.equal(classifySelector(".tabbrowser-tab:hover"), "normal");
-  assert.equal(classifySelector("#nav-bar .foo"), "container");
+  assert.equal(classifySelector("#nav-bar .foo"), "shell");
+  assert.equal(classifySelector("#nav-bar > *"), "broad");
+  assert.equal(classifySelector("#tabbrowser-tabpanels .foo"), "container");
+  assert.equal(classifySelector(":root[skein-compact] .foo"), "normal");
+  assert.equal(classifySelector(":root[skein-compact]"), "container");
   assert.equal(classifySelector("toolbar"), "broad");
   assert.equal(classifySelector(".foo > image"), "broad");
   assert.equal(classifySelector(".foo:not(.bar)"), "normal");
@@ -403,4 +433,51 @@ test("widgets: scripts, remote markup and bad values are rejected", () => {
   reject({ id: "x", type: "text", text: "a".repeat(5000) });
   reject({ id: "x", type: "text", text: "hi", accent: "red; background: url(x)" });
   reject({ id: "Bad Id", type: "text", text: "hi" }, "widgets-id");
+});
+
+test("read-only --skein-active-* colours: readable, not settable", () => {
+  ok(`.tab-background[selected] { background-color: color-mix(in oklab, var(--skein-active-accent) 18%, var(--skein-active-surface)); }`);
+  const res = validateCss(`:root { --skein-active-frame: #000; }`);
+  assert.equal(res.ok, false);
+  assert.match(res.errors[0].message, /read-only/);
+});
+
+test("new top bar tokens and settings", () => {
+  ok(`:root { --skein-fillet-radius: 0px; --skein-topbar-bg: #1d1b26; --skein-topbar-fg: #ece9f2; }`);
+  bad(`:root { --skein-topbar-bg: #1d1b26; }`, "css-token-pair");
+  assert.deepEqual(validatePrefs({ prefs: { "skein.ui.topBarPinned": true, "skein.ui.topBarJoin": false, "skein.ui.edgeReveal": true } }).errors, []);
+  assert.deepEqual(validateLayout({ topBar: { mode: "pinned", join: false } }).errors, []);
+  assert.ok(validateLayout({ topBar: { mode: "sticky" } }).errors.length);
+});
+
+test("surface tables are complete and match the validator", async () => {
+  const { TOKENS, PREF_DESCRIPTIONS, REGIONS, RECIPES, ACTIVE_VARS } = await import("../../browser/components/skein/SkeinSurface.sys.mjs");
+  const { KNOWN_TOKENS, ALLOWED_PREFS } = await import("../../browser/components/skein/SkeinValidator.sys.mjs");
+  assert.deepEqual(Object.keys(TOKENS).sort(), [...KNOWN_TOKENS].sort());
+  for (const name of Object.keys(ALLOWED_PREFS)) {
+    assert.ok(PREF_DESCRIPTIONS[name], `no description for ${name}`);
+  }
+  for (const region of REGIONS) {
+    assert.equal(classifySelector(region.selector), region.kind, region.selector);
+  }
+  for (const name of Object.keys(ACTIVE_VARS)) {
+    assert.ok(name.startsWith("--skein-active-"));
+    assert.ok(!KNOWN_TOKENS.includes(name));
+  }
+  assert.ok(!REGIONS.some(r => r.selector.includes("skein-topbar-trigger")));
+  assert.ok(RECIPES.length >= 5);
+});
+
+test("recipes in SKILL.md are valid skills", async () => {
+  const { RECIPES } = await import("../../browser/components/skein/SkeinSurface.sys.mjs");
+  for (const recipe of RECIPES) {
+    const files = { "skein.json": JSON.stringify({ formatVersion: 1, enabled: [recipe.id] }) };
+    files[`skills/${recipe.id}/skill.json`] = JSON.stringify({ id: recipe.id, name: recipe.title, version: "1.0.0", touches: recipe.touches });
+    for (const [name, body] of Object.entries(recipe.files)) {
+      files[`skills/${recipe.id}/${name}`] = typeof body === "string" ? body : JSON.stringify(body);
+    }
+    const res = validateBundle(files);
+    assert.equal(res.ok, true, `${recipe.id}: ${JSON.stringify(res.errors)}`);
+    assert.deepEqual(res.resolved.enabled, [recipe.id]);
+  }
 });

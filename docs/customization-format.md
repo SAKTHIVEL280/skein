@@ -75,9 +75,16 @@ skills are layered on top while that space is active.
   "tabs":    { "orientation": "vertical", "side": "right", "expanded": true },
   "toolbar": { "position": "bottom", "bookmarksBar": "never" },
   "density": "compact",
+  "topBar":  { "mode": "reveal", "join": true },
   "spaces":  { "showLabels": true }
 }
 ```
+
+`topBar.mode`: `"reveal"` (hidden above the window, drops down when the pointer
+reaches the top edge; the default), `"pinned"` (always on screen; the page
+moves down to make room) or `"off"`. `topBar.join`: the bar meets the sidebar
+and the page card with inward curves as one shape (`true`, default) or floats
+as a separate rounded bar.
 
 Every key is optional. Use this, not CSS, to move regions around: it is stable
 across Firefox updates and cannot hide security UI.
@@ -100,22 +107,26 @@ Skein's own interface switches, all settable from a skill:
 | `skein.ui.zen` | true / false | true | Zen-style layout (sidebar, floating page card) |
 | `skein.ui.topSearchBar` | true / false | false | Put the address bar back in a classic top toolbar |
 | `skein.ui.sidebarUrlbar` | true / false | false | Show a quiet address line (padlock + site) in the sidebar |
-| `skein.ui.topBar` | true / false | true | Hover top bar with the window buttons (minimize, maximize, close) |
+| `skein.ui.topBar` | true / false | true | Turns the top bar on or off: the thin bar with the sidebar toggle and the window buttons (far right) that drops down when the pointer reaches the top edge. It does not pin the bar |
+| `skein.ui.topBarPinned` | true / false | false | Keep the top bar on screen all the time instead of dropping down on demand |
+| `skein.ui.topBarJoin` | true / false | true | Top bar and sidebar as one shape with curved inner corners, or a separate rounded bar |
+| `skein.ui.edgeReveal` | true / false | true | Pointing at, or leaving the window through, the top or side edge reveals the hidden top bar or the tucked-away sidebar (also behind the Windows resize border) |
 | `skein.ui.tabCloseButton` | `"hover"` / `"always"` / `"never"` | `"hover"` | When the tab close button (right side) shows |
 | `skein.ui.newTabTop` | true / false | true | New Tab at the top of the tab list (Zen) instead of after the tabs |
 | `skein.ui.sidebarTools` | true / false | false | Show history, bookmarks and settings buttons at the bottom of the sidebar |
 | `skein.ui.spaceTint` | true / false | true | Tint the window frame with the active space's colour |
 | `skein.ui.mediaControls` | true / false | true | Media controls at the bottom of the sidebar while a background tab plays |
 | `skein.ui.notes` | true / false | true | Notes, tasks and focus panel (Ctrl+Alt+N) and its sidebar button |
-| `skein.ui.homeButton` | true / false | true | Home button in the sidebar footer |
+| `skein.ui.homeButton` | true / false | true | Home in the sidebar's ⋯ menu and the new-tab quick actions |
 | `skein.ui.motion` | `"smooth"` / `"snappy"` / `"off"` | `"smooth"` | Speed of every Skein slide and fade; `off` turns them all off |
-| `skein.ui.revealDelay` | 0 to 2000 (ms) | 200 | How long a hidden sidebar or top bar waits before sliding away when the pointer leaves |
+| `skein.ui.revealDelay` | 0 to 2000 (ms) | 200 | How long the pointer rests at an edge before a hidden bar comes out, and how long it waits before sliding away |
 | `skein.home.clock` | true / false | true | Clock and date on the Home page |
 | `skein.home.tasks` | true / false | true | The space's tasks on the Home page |
 | `skein.home.note` | true / false | true | The space's note on the Home page |
 | `skein.home.focus` | true / false | true | Focus time and sessions on the Home page |
 | `skein.home.scope` | `"space"` / `"browser"` | `"space"` | `space`: each space has its own Home (tasks, note, widget layout); `browser`: one Home shared by every space |
 | `skein.home.grid` | true / false | false | Snap Home widgets to a 12-column grid while moving or resizing them |
+| `skein.home.clock` widget | | | The clock is a widget like the others: it can be moved, resized and switched off |
 | `skein.focus.compact` | true / false | false | Compact mode: sidebar slides away, returns at the left edge |
 | `skein.focus.sidebarHidden` | true / false | false | Hide only the sidebar; it glides back when the pointer reaches its edge. In the Zen layout, `layout.tabs.expanded: false` turns on compact mode, and Firefox's own `expand-on-hover` is switched off because it fights Skein's hover |
 | `skein.focus.floatingNewTab` | true / false | true | New tab floats the address bar instead of opening a page |
@@ -183,19 +194,35 @@ or private windows. Rules, enforced by the validator (it fails closed):
    `background-color`, `border-color`, `outline-color`, `caret-color`,
    `border-*-radius`, `font-family`, `font-weight`. Attribute selectors on
    `id`/`class` count as naming them.
-4. **Containers of security UI** (`#nav-bar`, `#navigator-toolbox`, `#urlbar-container`,
-   `#browser`, `:root`, …) can be restyled but not hidden, shrunk, clipped or repositioned.
-5. **Hiding/positioning properties** (`display`, `visibility`, `opacity`, `transform`,
+4. **The shell** (`#navigator-toolbox`, `#nav-bar`, `#nav-bar-customization-target`,
+   `#browser`, `#tabbrowser-tabbox`) may be moved, sized, clipped, layered and given
+   generated *shapes* (`::before`/`::after` with `content: ""`), so looks like a top
+   bar merged with the sidebar can be built from a skill. It may not be removed
+   (`display: none|contents`, `visibility`), carry generated text, or change
+   `font-size`/`line-height`. The runtime check below catches a skill that hides,
+   covers or fakes the address bar inside it, and rolls it back.
+5. **Containers of the page and the window** (`#urlbar-container`,
+   `#tabbrowser-tabpanels`, `#main-window`, notification boxes, the root as the
+   subject of a rule) can be restyled but not hidden, shrunk, clipped or
+   repositioned. A root attribute in front of a selector
+   (`:root[skein-compact] .tab-close-button`) only qualifies it.
+6. **Hiding/positioning properties** (`display`, `visibility`, `opacity`, `transform`,
    `position`, sizes, margins, …) need a selector whose last part names an id or
    class. `* { display: none }` style rules are rejected. Keyframes may not animate them.
-6. Generated `content` is not allowed on security UI or its containers.
-7. **Custom properties.** Only Skein's tokens (`--skein-*`, listed in the
+7. Generated `content` is not allowed on security UI or its containers; on the
+   shell only empty shapes.
+8. **Skein's own interface** (`#skein-topbar`, `.skein-topbar-fillet`,
+   `#skein-space-header`, `#sidebar-container`, …) is ordinary: anything goes,
+   `!important` included. Whether its auto-hiding bars still hide is checked live.
+9. **Custom properties.** Only Skein's tokens (`--skein-*`, listed in the
    generated `SKILL.md`) and private `--my-*` variables may be declared. The
    browser's own variables cannot be overridden: several of them size or colour
    security UI. Background/text token pairs (chrome, toolbar, field, sidebar,
    panel) must be set together as literal colours with a contrast ratio of at
    least 3, because panels and prompts are not on screen when the runtime
-   check runs.
+   check runs. `--skein-active-*` colours (frame, sidebar, toolbar, text,
+   surface, line, accent, page) are read-only: use them with `var()` to match
+   the live space theme instead of hard-coding a sampled colour.
 
 After applying, Skein runs a **runtime integrity check** on the live window,
 comparing it with the same window without the skill stylesheet:
@@ -206,7 +233,11 @@ comparing it with the same window without the skill stylesheet:
 - nothing is painted over the web page (a 5 x 5 grid of points must hit the
   page itself);
 - the address bar text is still distinguishable from the pixels actually
-  rendered behind it.
+  rendered behind it;
+- bars that hide until the pointer reaches an edge (the top bar; the sidebar in
+  compact mode or when hidden) still hide. A skill that leaves one stuck on
+  screen (for example `position: relative !important` on `#skein-topbar`) is
+  rolled back like any other failure.
 
 If it fails, the change is rolled back automatically and the reason is shown in
 `about:skein` and `.status.json`. Known limits: the check runs when a bundle is
@@ -215,13 +246,30 @@ not see states that only exist while hovering or while a panel is open.
 
 ## Apply cycle
 
-1. Skein notices a change in the folder (polling, about once a second).
+1. Skein notices a change in the folder (polling, about once a second), or
+   an agent asks for an answer now: `python3 .skein/apply.py` (or
+   `node .skein/apply.mjs`) writes `.request.json` with an id and prints the
+   answer as soon as Skein has applied the folder. `--dry-run` only validates
+   and answers in `.dry-run.json`. Both scripts are written by Skein into
+   `custom/.skein/` and only touch files in the customization folder.
 2. It reads the folder (regular files only; symlinks are refused) and validates it.
 3. Invalid: nothing changes; errors with file and line appear in `about:skein`
    and in `custom/.status.json` (written by Skein, ignored on load) so the agent can read them.
 4. Valid: Skein snapshots the bundle, applies it live (no restart), runs the
    integrity check, and records the result.
-5. `about:skein` shows the diff against the previous snapshot and offers
+5. `.status.json` holds `state`, `request` (the id of the apply request it
+   answers), `changed` (files added, changed, removed), `errors`, `warnings`,
+   `integrity`, `fallback` (what is on screen after a rollback) and `layout`:
+   what the user sees in the front window (window size and state, light or
+   dark, vertical or horizontal tabs, where the toolbar and address bar are,
+   the sidebar's side, mode, CSS selector and box, the top bar's mode, whether
+   it is joined and shown now, the page card's box, the active space and its
+   theme, Skein's root attributes). It holds no page content.
+6. `preview`: only when the user turns on "Let agents see a preview of the
+   window" in `about:skein` (`skein.agent.preview`, off by default), Skein
+   writes `custom/.preview.png`: the front window with the page, the address,
+   tab titles and icons, notes, media and bookmarks painted over in grey.
+7. `about:skein` shows the diff against the previous snapshot and offers
    one-click rollback. Safe mode (`skein --safe-mode`, or the toggle in
    `about:skein`) starts with every skill disabled.
 
