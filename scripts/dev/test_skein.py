@@ -65,10 +65,12 @@ def status(b, want=None, timeout=10):
               const { SkeinCustomization: C } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinCustomization.sys.mjs");
               (async () => {
                 const sig = C._signature(await C._listFolder());
-                resolve(sig === C._lastSignature && !C._busy ? C.status.state : null);
+                await C._statusWrite;
+                resolve(sig === C._lastSignature && !C._busy ? [C.status.state, new Date(C.status.time).toISOString()] : null);
               })();
             """)
-            if settled and (want is None or settled == want):
+            # The file must be the answer for the latest status, not an older one.
+            if settled and (want is None or settled[0] == want) and last.get("time") == settled[1]:
                 return last
         time.sleep(0.3)
     return last
@@ -133,7 +135,11 @@ PV = 'const { SkeinPrivacy: PV } = ChromeUtils.importESModule("moz-src:///browse
 
 def main():
     env = {"XDG_CONFIG_HOME": CONFIG}
+    # No red "remote controlled" stripes in the address bar: the integrity
+    # check reads real pixels, and users never see that cue.
     with Browser(BINARY, os.path.join(TMP, "profile"), headless=not HEADED, env=env) as b:
+        b.chrome("""const root = document.documentElement; root.removeAttribute('remotecontrol');
+          new MutationObserver(() => root.hasAttribute('remotecontrol') && root.removeAttribute('remotecontrol')).observe(root, { attributes: true, attributeFilter: ['remotecontrol'] });""")
         # ---------------------------------------------------------- startup
         info = b.chrome("return {name: Services.appinfo.name, vendor: Services.appinfo.vendor, version: Services.appinfo.version, brand: Services.strings.createBundle('chrome://branding/locale/brand.properties').GetStringFromName('brandShortName')}")
         check("branding: app is Skein", info["name"] == "Skein" and info["brand"] == "Skein" and info["vendor"] == "Skein", str(info))
@@ -304,18 +310,40 @@ def main():
         """)
         check("spaces: active name above the tabs, switcher shows dots", h["shown"] and h["name"] == "Home" and h["workName"] == "Work" and h["dotOnly"], str(h))
 
-        h = b.chrome("""
-          const tab = gBrowser.addTab("about:blank", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
-          gBrowser.pinTab(tab);
+        h = b.chrome(SP + """
+          const P = Services.scriptSecurityManager.getSystemPrincipal();
+          const tab = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
+          SP.setEssential(window, [tab], true);
           const w = tab.querySelector(".tab-background").getBoundingClientRect().width;
           const sidebar = document.getElementById("sidebar-container").getBoundingClientRect().width;
+          // A pin (not an Essential) is a full row under the Essentials.
+          const pin = gBrowser.addTab("about:robots", { triggeringPrincipal: P });
+          gBrowser.pinTab(pin);
+          const pinW = pin.querySelector(".tab-background").getBoundingClientRect().width;
+          const pinAfter = pin._tPos > tab._tPos;
+          gBrowser.unpinTab(pin);
+          const unpinnedLeaves = !pin.pinned && !pin.hasAttribute("skein-essential");
+          gBrowser.removeTab(pin);
+          // Essentials: never scroll, all fit.
+          const many = [];
+          for (let i = 0; i < 14; i++) many.push(gBrowser.addTab("about:blank?" + i, { triggeringPrincipal: P }));
+          SP.setEssential(window, many, true);
+          const box = document.getElementById("pinned-tabs-container");
+          const sbox = box.shadowRoot?.querySelector("[part=scrollbox]") || box;
+          const allVisible = many.every(t => { const r = t.getBoundingClientRect(); const b = box.getBoundingClientRect(); return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; });
+          const noScroll = sbox.scrollHeight <= sbox.clientHeight + 1;
+          SP.setEssential(window, many, false);
+          many.forEach(t => gBrowser.removeTab(t));
+          SP.setEssential(window, [tab], false);
           gBrowser.removeTab(tab);
           const sb = document.getElementById("sidebar-button");
           const stack = sb.querySelector(".toolbarbutton-badge-stack");
           const splitter = document.querySelector("sidebar-main").shadowRoot.getElementById("sidebar-tools-and-extensions-splitter");
-          return { w, sidebar, checked: sb.checked, stackBg: getComputedStyle(stack).backgroundColor, splitterBg: getComputedStyle(splitter).backgroundColor };
+          return { w, sidebar, pinW, pinAfter, unpinnedLeaves, allVisible, noScroll, checked: sb.checked, stackBg: getComputedStyle(stack).backgroundColor, splitterBg: getComputedStyle(splitter).backgroundColor };
         """)
-        check("essentials: one pinned tab is a tile, not a full-width bar", 0 < h["w"] < h["sidebar"] * 0.4, str(h))
+        check("essentials: one Essential is a tile, not a full-width bar", 0 < h["w"] < h["sidebar"] * 0.4, str(h))
+        check("pins: a pinned tab is a full row after the Essentials; unpinning it leaves the pinned area", h["pinW"] > h["sidebar"] * 0.7 and h["pinAfter"] and h["unpinnedLeaves"], str(h))
+        check("essentials: 14 Essentials all fit, no scrolling", h["allVisible"] and h["noScroll"], str(h))
         check("sidebar: no stuck pressed look on the sidebar button, no rule above the bottom buttons", h["stackBg"] == "rgba(0, 0, 0, 0)" and h["splitterBg"] == "rgba(0, 0, 0, 0)", str(h))
 
         h = b.chrome(SP + """
@@ -351,7 +379,7 @@ def main():
           gBrowser.removeTab(first);
           return { icon, dropped, footer, newTabTop };
         """)
-        check("spaces: monochrome line icon replaces the dot; emoji are rejected", h["icon"]["rejected"] and h["icon"]["stored"] == "code" and h["icon"]["hasIcon"] and h["icon"]["iconShown"] and "developer.svg" in (h["icon"]["image"] or ""), str(h["icon"]))
+        check("spaces: monochrome line icon replaces the dot; emoji are rejected", h["icon"]["rejected"] and h["icon"]["stored"] == "code" and h["icon"]["hasIcon"] and h["icon"]["iconShown"] and "icons/code.svg" in (h["icon"]["image"] or ""), str(h["icon"]))
         check("spaces: dropping a dragged tab on a space moves it there", h["dropped"]["accepted"] and h["dropped"]["space"] and h["dropped"]["hidden"], str(h["dropped"]))
         check("sidebar footer: tools give way to Spaces; skein.ui.sidebarTools brings them back", h["footer"]["toolsHidden"] and h["footer"]["toolsBack"], str(h["footer"]))
         check("tabs: New Tab sits above the tabs (skein.ui.newTabTop)", h["newTabTop"], str(h))
@@ -466,8 +494,13 @@ def main():
                 key();
                 await new Promise(r => setTimeout(r, 250));
                 out.prefOffClosed = !document.documentElement.hasAttribute("skein-notes-open");
-                out.prefOffButton = getComputedStyle(document.querySelector(".skein-notes-button")).display;
-                out.prefOff = out.prefOffClosed && out.prefOffButton === "none";
+                const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+                SkeinSpaces._openMoreMenu(window, document.querySelector(".skein-footer-more"));
+                await new Promise(r => setTimeout(r, 300));
+                const notesItem = document.getElementById("skein-more-notes");
+                out.prefOffButton = !notesItem || notesItem.hidden;
+                document.getElementById("skein-more-menu")?.hidePopup();
+                out.prefOff = out.prefOffClosed && out.prefOffButton === true;
                 Services.prefs.clearUserPref("skein.ui.notes");
                 gBrowser.removeTab(page);
               } catch (e) {
@@ -494,7 +527,7 @@ def main():
         check("home: a widgets.json skill is accepted", st and st["state"] == "ok" and st["enabled"] == ["homewidgets"], str(st))
         h = b.chrome("""
           return new Promise(resolve => {
-            document.querySelector(".skein-home-button").doCommand();
+            ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs").SkeinFocus.goHome(window);
             const tab = gBrowser.selectedTab;
             const wait = (pred, then, n = 0) => (pred() || n > 60 ? then() : setTimeout(() => wait(pred, then, n + 1), 100));
             wait(() => tab.linkedBrowser.contentDocument?.querySelectorAll(".card").length >= 6, () => {
@@ -511,15 +544,15 @@ def main():
               setTimeout(() => {
                 out.focusHidden = !d.querySelector("[data-widget='focus']");
                 Services.prefs.clearUserPref("skein.home.focus");
-                document.querySelector(".skein-home-button").doCommand();
+                ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs").SkeinFocus.goHome(window);
                 out.reused = gBrowser.selectedTab === tab;
                 resolve(out);
               }, 300);
             });
           });
         """)
-        check("home: the Home button opens the space's Home with tasks, note, focus and clock", h["empty"] and h["url"].endswith("/skein/empty.html") and h["cards"][:3] == ["tasks", "note", "focus"] and h["clock"] and h["reused"], str(h))
-        check("home: agent widgets from widgets.json render as plain text and links; built-ins can be switched off", h["cards"][3:] == ["docs", "tokyo", "evil"] and h["evilIsText"] and h["link"] == "https://developer.mozilla.org/" and h["focusHidden"], str(h))
+        check("home: the Home button opens the space's Home with tasks, note, focus and clock", h["empty"] and h["url"].endswith("/skein/empty.html") and h["cards"][:4] == ["clock", "tasks", "note", "focus"] and h["clock"] and h["reused"], str(h))
+        check("home: agent widgets from widgets.json render as plain text and links; built-ins can be switched off", h["cards"][4:] == ["docs", "tokyo", "evil"] and h["evilIsText"] and h["link"] == "https://developer.mozilla.org/" and h["focusHidden"], str(h))
         h = b.chrome("""
           const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
           const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
@@ -546,12 +579,26 @@ def main():
             const card = id => doc().querySelector(`[data-widget='${id}']`);
             out.flowFirst = !doc().getElementById("grid").classList.contains("free");
             const t0 = card("tasks").getBoundingClientRect();
-            await dragBy(card("tasks").querySelector("h2"), 180, 140);
+            await dragBy(card("tasks").querySelector("h2"), 0, 300);
             const t1 = card("tasks").getBoundingClientRect();
             out.moved = Math.round(t1.left - t0.left) + "," + Math.round(t1.top - t0.top);
             out.free = doc().getElementById("grid").classList.contains("free");
             const n0 = card("note").getBoundingClientRect();
-            await dragBy(card("note").querySelector(".resize"), 50, 90);
+            await dragBy(card("note").querySelector(".resize"), -40, -20);
+            // Never onto another widget, never below the window, never under the minimum.
+            const ov = () => { const cs = [...doc().querySelectorAll(".card")].map(c => [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight]); let n = 0; for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) { const a = cs[i], b = cs[j]; if (a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]) n++; } return n; };
+            const f0 = card("focus").getBoundingClientRect(), nb = card("note").getBoundingClientRect();
+            await dragBy(card("note").querySelector("h2"), f0.left - nb.left, f0.top - nb.top);
+            out.noOverlap = ov() === 0;
+            const c0 = card("clock").offsetLeft;
+            await dragBy(card("clock"), -150, 0);
+            out.clockMoves = Math.abs(card("clock").offsetLeft - (c0 - 150)) <= 8;
+            await dragBy(card("clock"), 0, 3000);
+            out.noScroll = doc().documentElement.scrollHeight <= doc().defaultView.innerHeight + 1;
+            const fr = card("focus").querySelector(".resize");
+            await dragBy(fr, -2000, -2000);
+            out.minSize = card("focus").offsetWidth >= 200 && card("focus").offsetHeight >= 120;
+            out.fullWidth = doc().getElementById("grid").clientWidth >= doc().defaultView.innerWidth - 2;
             const n1 = card("note").getBoundingClientRect();
             out.resized = Math.round(n1.width - n0.width) + "," + Math.round(n1.height - n0.height);
             const saved = await SkeinNotes.getLayout(sid);
@@ -579,8 +626,37 @@ def main():
             return out;
           })();
         """)
-        check("home: widgets drag and resize freely, the layout is saved per space and survives a reload", h.get("flowFirst") and h.get("moved") == "180,140" and h.get("free") and h.get("resized") == "50,90" and h.get("saved") and h.get("kept"), str(h))
+        check("home: widgets drag and resize freely, the layout is saved per space and survives a reload", h.get("flowFirst") and int(h.get("moved", "0,0").split(",")[1]) >= 150 and h.get("free") and h.get("resized") == "-40,-20" and h.get("saved") and h.get("kept"), str(h))
         check("home: snap to grid, one Home for all spaces, reset layout", h.get("snapped") and h.get("sharedFlow") and h.get("backToSpace") and h.get("reset"), str(h))
+        check("home: the whole page is the canvas; widgets never overlap, never scroll the page, keep a minimum size; the clock moves", h.get("noOverlap") and h.get("noScroll") and h.get("minSize") and h.get("clockMoves") and h.get("fullWidth"), str(h))
+        h = b.chrome("""
+          const { SkeinSpaces: SP } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+          const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
+          const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          return (async () => {
+            const first = SP.activeSpace(window).id;
+            const home1 = SkeinFocus.goHome(window);
+            await sleep(800);
+            const other = SP.createSpace("Widgets test");
+            SP.switchTo(window, other.id);
+            await sleep(400);
+            const home2 = SkeinFocus.goHome(window);
+            await sleep(1000);
+            await SkeinNotes.addTask(other.id, "only in the other space");
+            await sleep(500);
+            const id = t => t.linkedBrowser?.contentWindow?.SkeinHomePage?.spaceId;
+            const text = t => t.linkedBrowser?.contentDocument?.querySelector("[data-widget=tasks]")?.textContent || "";
+            const out = { two: home1 !== home2 && home1.isConnected, ids: [id(home1), id(home2)], leak: text(home1).includes("only in the other space"), own: text(home2).includes("only in the other space") };
+            SP.switchTo(window, first);
+            await sleep(500);
+            out.after = [id(home1), id(home2)];
+            SP.deleteSpace(other.id);
+            out.ok = out.two && out.ids[0] === first && out.ids[1] === other.id && !out.leak && out.own && out.after[0] === first;
+            return out;
+          })();
+        """)
+        check("home: every space keeps its own Home page; widgets and tasks never leak across spaces", h["ok"], str(h))
         enable(*before)
         status(b, "ok")
 
@@ -598,7 +674,16 @@ def main():
                 const bar = document.getElementById("skein-topbar");
                 const card = document.getElementById("tabbrowser-tabbox").getBoundingClientRect();
                 const r = bar.getBoundingClientRect();
-                out.barOnCard = Math.abs(r.left - card.left) <= 1 && Math.abs(r.width - card.width) <= 1;
+                // From the page card's left edge to the window's right edge.
+                const end = document.documentElement.hasAttribute("skein-sidebar-end");
+                const held = document.documentElement.hasAttribute("skein-sidebar-held");
+                // Sidebar on the left: from the card to the window's right edge.
+                // On the right: from the window's left edge to the sidebar.
+                // Compact: the sidebar is tucked away, so the bar reaches the right edge on either side.
+                const right = innerWidth;
+                out.barOnCard = (end ? r.left <= 1 : Math.abs(r.left - card.left) <= 1) && Math.abs(r.right - right) <= 12;
+                out.buttonsAtEdge = Math.abs(bar.querySelector(".skein-win-close").getBoundingClientRect().right - right) <= 14;
+                out.geometry = [r.left, r.right, card.left, right, end, held];
                 out.barUnderSidebar = Number(getComputedStyle(bar).zIndex) < Number(getComputedStyle(document.getElementById("sidebar-container")).zIndex);
                 out.barBeforeToolbox = bar.nextElementSibling?.id === "navigator-toolbox";
                 open.forEach(p => p.hidePopup());
@@ -615,7 +700,7 @@ def main():
           });
         """)
         check("compact: a menu opened from the sidebar keeps it out until the menu closes", h["popup"] and h["held"] and h["released"], str(h))
-        check("top bar spans the page card, under the sidebar, with the bookmarks bar after it", h["barOnCard"] and h["barUnderSidebar"] and h["barBeforeToolbox"], str(h))
+        check("top bar runs from the page card to the window's right edge, window buttons at the far right, under the sidebar", h["barOnCard"] and h["buttonsAtEdge"] and h["barUnderSidebar"] and h["barBeforeToolbox"], str(h))
         check("motion: skein.ui.motion = off turns every Skein animation off", h["motionOff"], str(h))
 
         # ------------------------------------------------ keyboard shortcuts
@@ -623,9 +708,9 @@ def main():
           return new Promise(resolve => {
             const out = {};
             const key = (code, k, opts = {}) => window.dispatchEvent(new KeyboardEvent("keydown", { code, key: k, ctrlKey: true, altKey: true, bubbles: true, cancelable: true, ...opts }));
-            document.querySelector(".skein-shortcuts-button").doCommand();
+            window.SkeinShortcuts.toggle(true);
             const sheet = document.getElementById("skein-shortcuts");
-            out.opened = !sheet.hidden && document.querySelector(".skein-shortcuts-button").hasAttribute("checked");
+            out.opened = !sheet.hidden;
             out.sections = [...sheet.querySelectorAll("h2")].map(h => h.textContent);
             out.rows = sheet.querySelectorAll(".skein-sc-row").length;
             out.focusInside = sheet.contains(document.activeElement);
@@ -713,9 +798,7 @@ def main():
               document.documentElement.setAttribute("skein-sidebar-held", "");
               await wait(300);
               const parts = {
-                home: R(document.querySelector(".skein-home-button")),
-                notes: R(document.querySelector(".skein-notes-button")),
-                keys: R(document.querySelector(".skein-shortcuts-button")),
+                more: R(document.querySelector(".skein-footer-more")),
                 list: R(document.querySelector(".skein-spaces-list")),
                 add: R(document.querySelector(".skein-space-add")),
               };
@@ -746,7 +829,7 @@ def main():
               window.SkeinShortcuts.toggle(true);
               const sheet = R(document.querySelector(".skein-sc-sheet"));
               const card = R(document.getElementById("tabbrowser-tabbox"));
-              if (!sheet || !card || sheet.left < card.left - 1 || sheet.right > card.right + 1) problems.push("shortcuts sheet outside the page");
+              if (!sheet || !card || sheet.left < card.left - 1 || sheet.right > card.right + 1) problems.push("shortcuts sheet outside the page " + JSON.stringify([sheet && [sheet.left, sheet.right], card && [card.left, card.right]]));
               window.SkeinShortcuts.toggle(false);
               document.documentElement.removeAttribute("skein-sidebar-held");
               for (const k of Object.keys(prefs)) Services.prefs.clearUserPref(k);
@@ -851,13 +934,12 @@ def main():
         skill("sunrise", ["css"], chrome_css=":root { --skein-toolbar-bg: #ffe9c7; --skein-toolbar-fg: #3b2a10; --skein-field-bg: #fff7ea; --skein-field-fg: #2b1c05; }\n")
         st = status(b, "ok")
         home = navbar_bg(b)
-        b.chrome(SP + "SP.switchTo(window, arguments[0])", [r.get("workId") or ""])
-        work_id = b.chrome(SP + "return SP.spaces[1].id")
+        work_id = b.chrome(SP + "return SP.spaces.find(s => s.name === 'Work').id")
         b.chrome(SP + "SP.switchTo(window, arguments[0])", [work_id])
         work = navbar_bg(b)
         shot(b, "05-work-space")
         b.chrome(SP + "SP.switchTo(window, SP.spaces[0].id)")
-        check("per-space skill set: Work space gets its own theme", home == themed_bg and work == "#ffe9c7" and navbar_bg(b) == themed_bg, f"{home} {work}")
+        check("per-space skill set: Work space gets its own theme", home == themed_bg and work == "#ffe9c7" and navbar_bg(b) == themed_bg, f"{home} {work} {status(b)}")
 
         r = b.chrome(SP + """
           const ok = SP.deleteSpace(arguments[0]);
@@ -1027,15 +1109,25 @@ def main():
         r = b.chrome(S + """
           const P = Services.scriptSecurityManager.getSystemPrincipal();
           const home = SkeinSpaces.activeSpace(window).id;
-          const ess = gBrowser.addTab('about:logo', {triggeringPrincipal: P}); gBrowser.pinTab(ess);
+          const ess = gBrowser.addTab('about:logo', {triggeringPrincipal: P}); SkeinSpaces.setEssential(window, [ess], true);
+          const pin = gBrowser.addTab('about:robots', {triggeringPrincipal: P}); gBrowser.pinTab(pin);
           const other = SkeinSpaces.createSpace('Second');
           SkeinSpaces.switchTo(window, other.id);
-          const hiddenInOther = getComputedStyle(ess).display === 'none';
+          const essInOther = getComputedStyle(ess).display !== 'none';
+          const pinHiddenInOther = getComputedStyle(pin).display === 'none';
+          gBrowser.selectedTab = ess;
+          const essDidNotSwitch = SkeinSpaces.activeSpace(window).id === other.id;
           SkeinSpaces.switchTo(window, home);
-          const shownAtHome = getComputedStyle(ess).display !== 'none';
+          const pinShownAtHome = getComputedStyle(pin).display !== 'none';
+          // Closing a kept tab unloads it; it stays.
+          gBrowser.selectedTab = pin;
+          gBrowser.removeTab(pin, { isUserTriggered: true });
+          const pinKept = pin.isConnected && !pin.closing && pin.pinned;
           SkeinSpaces.deleteSpace(other.id);
-          return [hiddenInOther, shownAtHome];""")
-        check("spaces: Essentials belong to their space", r == [True, True], str(r))
+          gBrowser.unpinTab(pin); gBrowser.removeTab(pin);
+          SkeinSpaces.setEssential(window, [ess], false); gBrowser.removeTab(ess);
+          return [essInOther, essDidNotSwitch, pinHiddenInOther, pinShownAtHome, pinKept];""")
+        check("spaces: Essentials are shared by every space and never switch space; pins belong to their space; closing a pin keeps it", r == [True, True, True, True, True], str(r))
         b.chrome("Services.prefs.setBoolPref('skein.ui.topSearchBar', true)")
         time.sleep(0.5)
         r = b.chrome("return document.getElementById('nav-bar').parentNode.id")
@@ -1072,6 +1164,114 @@ def main():
         check("focus: Glance opens a link in a floating card and Esc/Close returns", r1 == [True, "about:robots", True] and r2 == [False, before], str([r1, r2]))
         r = b.chrome("return Services.prefs.getBoolPref('browser.ctrlTab.sortByRecentlyUsed')")
         check("focus: Ctrl+Tab uses recently-used order", r is True, str(r))
+
+        # ------------------------------------------- bug report regressions
+        r = b.chrome("""
+          const h = document.getElementById("skein-space-header"), r = h.getBoundingClientRect();
+          let hits = 0, total = 0, pointer = 0;
+          // Inside the rounded outline: the corners are not part of the control.
+          for (let y = r.top + 4; y < r.bottom - 3; y += 4) for (let x = r.left + 5; x < r.right - 4; x += 8) {
+            total++; const e = document.elementFromPoint(x, y);
+            if (h.contains(e)) { hits++; if (getComputedStyle(e).cursor === "pointer") pointer++; }
+          }
+          return [hits, total, pointer];""")
+        check("space header: the whole control is clickable and shows the hand cursor", r[0] == r[1] and r[2] == r[1], str(r))
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+          SkeinSpaces._openMoreMenu(window, document.querySelector(".skein-footer-more"));
+          setTimeout(() => {
+            const m = document.getElementById("skein-more-menu");
+            const ids = [...m.querySelectorAll("menuitem")].filter(i => !i.hidden).map(i => i.id);
+            const mx = m.screenX - window.mozInnerScreenX, my = m.screenY - window.mozInnerScreenY;
+            const btn = document.querySelector(".skein-footer-more").getBoundingClientRect();
+            const out = { open: m.state === "open", ids, bottomLeft: Math.abs(mx - btn.left) < 120 && my > innerHeight / 3 && my < btn.top, at: [mx, my, btn.left, btn.top],
+              oldButtons: !!document.querySelector(".skein-home-button, .skein-notes-button, .skein-shortcuts-button") };
+            m.hidePopup();
+            resolve(out);
+          }, 400);""")
+        check("footer: one ⋯ button opens Home, Notes, Focus, Shortcuts, Private browsing at the bottom left", r["open"] and not r["oldButtons"] and r["bottomLeft"] and all(i in r["ids"] for i in ["skein-more-home", "skein-more-notes", "skein-more-focus", "skein-more-shortcuts", "skein-more-private"]), str(r))
+        r = b.chrome("return [Services.prefs.getBoolPref('browser.privateWindowSeparation.enabled'), Services.prefs.getBoolPref('skein.ui.topBarPinned')]")
+        check("branding: one application; private browsing is a toggle, not a second app", r == [False, False], str(r))
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          document.getElementById("cmd_newNavigatorTab").doCommand();
+          setTimeout(() => {
+            const box = document.getElementById("skein-newtab-actions");
+            const n = box.querySelector("[data-action=notes]").getBoundingClientRect();
+            const out = { mode: document.documentElement.hasAttribute("skein-newtab-mode"), focused: document.activeElement === gURLBar.inputField,
+              actions: [...box.querySelectorAll(".skein-nta-action:not([hidden])")].map(b => b.dataset.action), hints: box.querySelectorAll(".skein-nta-hint").length,
+              clickable: document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2)?.closest?.(".skein-nta-action")?.dataset.action === "notes" };
+            gURLBar.inputField.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            setTimeout(() => { out.closed = !document.documentElement.hasAttribute("skein-newtab-mode") && !box.matches(":popover-open"); resolve(out); }, 300);
+          }, 700);""")
+        check("new tab: one focused bar with quick actions and key hints; Esc closes it", r["mode"] and r["focused"] and len(r["actions"]) >= 5 and r["hints"] == 4 and r["clickable"] and r["closed"], str(r))
+        r = b.chrome_async(SP + """
+          const [resolve] = arguments;
+          const before = SP.spaces.length;
+          SP.openEditor(window, null);
+          setTimeout(() => {
+            const st = window.SkeinSpaceEditorState;
+            const name = document.querySelector(".skein-se-name");
+            name.value = "Editor made"; name.dispatchEvent(new Event("input"));
+            document.querySelector('.skein-se-icon[aria-label="flask conical"]')?.click();
+            document.querySelector('.skein-se-swatch[aria-label="violet"]')?.click();
+            [...document.querySelectorAll(".skein-se-segmented > button")].find(b => b.textContent == "Vivid")?.click();
+            const icons = document.querySelectorAll(".skein-se-icon").length, swatches = document.querySelectorAll(".skein-se-swatch").length;
+            st.submit();
+            setTimeout(() => {
+              const s = SP.spaces.find(x => x.name === "Editor made");
+              const out = { icons, swatches, created: SP.spaces.length === before + 1, icon: s?.icon, color: s?.color, theme: s?.theme?.style,
+                closed: !document.documentElement.hasAttribute("skein-editor-open"), rootTheme: document.documentElement.getAttribute("skein-theme") };
+              if (s) { SP.switchTo(window, SP.spaces[0].id); SP.deleteSpace(s.id); }
+              resolve(out);
+            }, 400);
+          }, 500);""")
+        check("spaces: the editor makes a space with an icon, colour and theme", r["created"] and r["icons"] > 100 and r["swatches"] >= 28 and r["icon"] == "flask-conical" and r["color"] == "violet" and r["theme"] == "vivid" and r["closed"], str(r))
+
+        # ---------------------------------- customization: agent experience
+        from importlib import import_module  # noqa: F401
+        def ask(dry=False, timeout=10):
+            rid = os.urandom(4).hex()
+            write(".request.json", {"id": rid, "dryRun": dry})
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                time.sleep(0.15)
+                try:
+                    d = json.load(open(os.path.join(CUSTOM, ".dry-run.json" if dry else ".status.json")))
+                except Exception:
+                    continue
+                if d.get("request") == rid:
+                    return d
+            return None
+        skill("calm", ["css"], chrome_css=".tab-label { font-weight: 600; }\n")
+        enable("calm")
+        d = ask()
+        check("agent: an apply request is answered with what changed and what is on screen", d and d["state"] == "ok" and d["changed"] and d["layout"]["topBar"]["mode"] == "reveal" and d["layout"]["sidebar"]["selector"] == "#sidebar-container" and d["preview"] is None, str(d))
+        skill("stuck", ["css"], chrome_css="#skein-topbar { position: relative !important; translate: none !important; opacity: 1 !important; }\n")
+        enable("calm", "stuck")
+        d = ask(dry=True)
+        check("agent: a dry run validates without applying", d and d["ok"] and d["wouldEnable"] == ["calm", "stuck"], str(d))
+        d = ask()
+        bar = b.chrome("const bar = document.getElementById('skein-topbar'); return new Promise(r => setTimeout(() => r(Math.round(bar.getBoundingClientRect().bottom)), 600))")
+        check("agent: a skill that leaves the top bar stuck on screen is rolled back and reported", d and d["state"] == "integrity-failed" and d["integrity"][0]["selector"] == "#skein-topbar" and d.get("fallback") and bar <= 6, f"{d} bar bottom {bar}")
+        shutil.rmtree(os.path.join(CUSTOM, "skills", "stuck"))
+        recipes = b.chrome("return ChromeUtils.importESModule('moz-src:///browser/components/skein/SkeinSurface.sys.mjs').RECIPES")
+        bad_recipes = []
+        for rec in recipes:
+            files = {k.replace(".", "_"): (v if isinstance(v, str) else json.dumps(v)) for k, v in rec["files"].items()}
+            skill(rec["id"], rec["touches"], **files)
+            enable(rec["id"])
+            d = ask()
+            if not d or d["state"] != "ok":
+                bad_recipes.append([rec["id"], d and d["state"], d and (d["errors"] or d["integrity"])])
+            shutil.rmtree(os.path.join(CUSTOM, "skills", rec["id"]))
+        enable()
+        ask()
+        b.chrome("for (const p of ['skein.ui.topBar', 'skein.ui.topBarPinned', 'skein.ui.topBarJoin', 'browser.toolbars.bookmarks.visibility']) Services.prefs.clearUserPref(p)")
+        check("agent: every SKILL.md recipe applies cleanly on the live window", not bad_recipes, str(bad_recipes))
+        md = open(os.path.join(CUSTOM, "SKILL.md")).read()
+        check("agent: SKILL.md maps the window (top bar, sidebar box per layout, root attributes, read-only colours) and has no made-up trigger", all(x in md for x in ["#skein-topbar", "#sidebar-container", "skein-sidebar-toolbar", "skein-compact", "--skein-active-sidebar-bg", "## Recipes", ".skein/apply.py"]) and "skein-topbar-trigger" not in md and os.path.exists(os.path.join(CUSTOM, ".skein", "apply.py")), "")
 
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")

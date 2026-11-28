@@ -40,6 +40,16 @@ export const SkeinGlue = {
         matches: ["http://*/*", "https://*/*"],
       })
     );
+    guard("edge actor", () =>
+      ChromeUtils.registerWindowActor("SkeinEdge", {
+        parent: { esModuleURI: "moz-src:///browser/components/skein/SkeinEdgeParent.sys.mjs" },
+        child: {
+          esModuleURI: "moz-src:///browser/components/skein/SkeinEdgeChild.sys.mjs",
+          events: { mousemove: { mozSystemGroup: true }, mouseout: { mozSystemGroup: true } },
+        },
+        messageManagerGroups: ["browsers"],
+      })
+    );
     guard("privacy init", () => lazy.SkeinPrivacy.browserFirstWindowReady());
     guard("customization init", () => lazy.SkeinCustomization.browserFirstWindowReady());
     guard("notes init", () => lazy.SkeinNotes.ready().catch(e => console.error("Skein: notes", e)));

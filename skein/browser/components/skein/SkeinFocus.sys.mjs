@@ -323,6 +323,13 @@ export const SkeinFocus = {
           root.style.setProperty(`--skein-card-${k}`, `${v}px`);
         }
       }
+      // Where the frame's painter starts, so moving surfaces can line their
+      // part of the frame paint up with it.
+      const by = Math.round(doc.getElementById("browser")?.getBoundingClientRect().top || 0);
+      if (last.by !== by) {
+        last.by = by;
+        root.style.setProperty("--skein-browser-y", `${by}px`);
+      }
     };
     const update = () => {
       if (!queued) {
@@ -333,6 +340,20 @@ export const SkeinFocus = {
     new win.ResizeObserver(update).observe(card);
     win.addEventListener("resize", update);
     win.addEventListener("transitionend", e => e.target === card && update());
+    // The card can move without changing size (sidebar to the other side,
+    // compact mode), which no ResizeObserver reports.
+    const sidebar = doc.getElementById("sidebar-main");
+    if (sidebar) {
+      new win.ResizeObserver(update).observe(sidebar);
+    }
+    new win.MutationObserver(update).observe(root, {
+      attributes: true,
+      attributeFilter: ["skein-sidebar-end", "skein-compact", "skein-sidebar-hidden", "skein-sidebar-toolbar", "sizemode", "inFullscreen"],
+    });
+    const container = doc.getElementById("sidebar-container");
+    if (container) {
+      new win.MutationObserver(update).observe(container, { attributes: true, attributeFilter: ["sidebar-positionend", "hidden"] });
+    }
     write();
   },
 
@@ -543,9 +564,6 @@ export const SkeinFocus = {
         }
         returnFocus = null;
       }
-      for (const b of doc.querySelectorAll(".skein-notes-button")) {
-        b.toggleAttribute("checked", open);
-      }
     };
     // A running focus session shows as a dot on the notes button, with the
     // minutes left in its tooltip.
@@ -553,11 +571,11 @@ export const SkeinFocus = {
     const showSession = () => {
       win.clearTimeout(sessionTimer);
       const session = lazy.SkeinNotes.session;
-      for (const b of doc.querySelectorAll(".skein-notes-button")) {
+      for (const b of doc.querySelectorAll(".skein-footer-more")) {
         b.toggleAttribute("focus-running", !!session);
         b.setAttribute(
           "tooltiptext",
-          session ? `Focus: ${Math.max(1, Math.ceil((session.endsAt - Date.now()) / 60000))} min left (Ctrl+Alt+N)` : "Notes, tasks and focus (Ctrl+Alt+N)"
+          session ? `Focus: ${Math.max(1, Math.ceil((session.endsAt - Date.now()) / 60000))} min left` : "Home, notes, focus, shortcuts and more"
         );
       }
       if (session) {
@@ -743,7 +761,20 @@ export const SkeinFocus = {
     drag.addEventListener("dblclick", () => toggleMaximize());
     const buttons = H("div");
     buttons.className = "skein-topbar-buttons";
-    const toggleMaximize = () => (win.windowState === win.STATE_MAXIMIZED ? win.restore() : win.maximize());
+    const toggleMaximize = () => {
+      if (win.fullScreen) {
+        win.fullScreen = false;
+      } else if (win.windowState === win.STATE_MAXIMIZED) {
+        win.restore();
+      } else {
+        win.maximize();
+      }
+    };
+    for (const side of ["start", "end"]) {
+      const fillet = H("span");
+      fillet.className = `skein-topbar-fillet ${side}`;
+      bar.append(fillet);
+    }
     const add = (cls, label, fn) => {
       const b = H("button");
       b.className = cls;
@@ -770,6 +801,140 @@ export const SkeinFocus = {
     } else {
       doc.documentElement.append(bar);
     }
+    const root = doc.documentElement;
+    const syncAttrs = () => {
+      root.toggleAttribute("skein-topbar-pinned", Services.prefs.getBoolPref("skein.ui.topBarPinned", false));
+      root.toggleAttribute("skein-sidebar-end", !Services.prefs.getBoolPref("sidebar.position_start", true));
+    };
+    syncAttrs();
+    for (const pref of ["skein.ui.topBarPinned", "sidebar.position_start"]) {
+      Services.prefs.addObserver(pref, syncAttrs);
+      win.addEventListener("unload", () => Services.prefs.removeObserver(pref, syncAttrs));
+    }
+    this._initEdgeReveal(win, bar);
+  },
+
+  /**
+   * Revealing the top bar and a hidden sidebar from the window edges.
+   *
+   * CSS hover on the few pixels the bars leave at the edge is not enough in a
+   * window that is not maximized: the outermost pixels belong to the system's
+   * resize border, so the pointer often never "hovers" the page. Two more
+   * signals reveal them:
+   *  - the pointer leaves the window through an edge (it went into the
+   *    resize border, or past the screen edge on a second monitor), and
+   *  - the pointer is near the edge over the page itself (SkeinEdgeChild
+   *    reports it, since the page is another process).
+   * Either way a short dwell applies, so brushing past an edge opens nothing.
+   * The bar stays out until the pointer has been on it and leaves.
+   */
+  _initEdgeReveal(win, bar) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const DWELL_MS = 120;
+    const EDGE_PX = 2;
+    let timer = 0;
+    const sidebarEl = () =>
+      root.hasAttribute("skein-sidebar-toolbar") ? doc.getElementById("sidebar-container") : doc.querySelector("sidebar-main");
+    const sidebarHidden = () =>
+      (root.hasAttribute("skein-compact") || root.hasAttribute("skein-sidebar-hidden")) && !root.hasAttribute("inFullscreen") && !root.hasAttribute("customizing");
+    const topBarOn = () => Services.prefs.getBoolPref("skein.ui.topBar", true) && !root.hasAttribute("inDOMFullscreen") && !root.hasAttribute("customizing");
+    const sideEdge = () => (Services.prefs.getBoolPref("sidebar.position_start", true) === (win.getComputedStyle(root).direction !== "rtl") ? "left" : "right");
+    const targetFor = edge => (edge === "top" ? bar : sidebarEl());
+    const hide = () => {
+      win.clearTimeout(timer);
+      timer = 0;
+      root.removeAttribute("skein-edge-reveal");
+      bar.removeAttribute("revealed");
+    };
+    const show = which => {
+      const target = which === "top" ? bar : sidebarEl();
+      if (!target) {
+        return;
+      }
+      if (which === "top") {
+        bar.setAttribute("revealed", "");
+      }
+      root.setAttribute("skein-edge-reveal", which);
+      // Once the pointer has been on it, ordinary hover takes over.
+      target.addEventListener("mouseleave", hide, { once: true });
+    };
+    const request = (edge, delay = DWELL_MS) => {
+      const which = edge === "top" ? (topBarOn() ? "top" : "") : edge === sideEdge() && sidebarHidden() ? "side" : "";
+      if (!which || root.getAttribute("skein-edge-reveal") === which) {
+        return;
+      }
+      win.clearTimeout(timer);
+      timer = win.setTimeout(() => show(which), delay);
+    };
+    const edgeOf = (x, y) => {
+      if (y <= EDGE_PX) {
+        return "top";
+      }
+      if (x <= EDGE_PX) {
+        return "left";
+      }
+      if (x >= win.innerWidth - EDGE_PX) {
+        return "right";
+      }
+      return "";
+    };
+    root.addEventListener("mouseleave", e => {
+      if (e.target !== root) {
+        return;
+      }
+      const edge = edgeOf(e.clientX, e.clientY);
+      if (edge) {
+        request(edge);
+      } else {
+        win.clearTimeout(timer);
+      }
+    });
+    // Back inside before the dwell ran out: that was a brush, not a reach.
+    root.addEventListener("mouseenter", e => {
+      if (e.target !== root) {
+        return;
+      }
+      if (!root.hasAttribute("skein-edge-reveal")) {
+        win.clearTimeout(timer);
+        return;
+      }
+      // Came back somewhere other than the bar it revealed: put it away.
+      win.setTimeout(() => {
+        const which = root.getAttribute("skein-edge-reveal");
+        if (which && !targetFor(which === "top" ? "top" : "side")?.matches(":hover")) {
+          hide();
+        }
+      }, 50);
+    });
+    // Over the chrome (the strips the bars leave, the gaps around the page).
+    root.addEventListener("mousemove", e => {
+      const edge = edgeOf(e.clientX, e.clientY);
+      if (edge && !e.target.closest?.("#skein-topbar, #sidebar-container, sidebar-main")) {
+        request(edge);
+      } else if (!edge && timer && !root.hasAttribute("skein-edge-reveal")) {
+        win.clearTimeout(timer);
+        timer = 0;
+      }
+    });
+    win.SkeinEdge = {
+      // From SkeinEdgeChild: the pointer is near (or left) an edge over the page.
+      near(edge) {
+        if (edge) {
+          request(edge);
+          return;
+        }
+        win.clearTimeout(timer);
+        timer = 0;
+        const which = root.getAttribute("skein-edge-reveal");
+        const target = which && targetFor(which === "top" ? "top" : "side");
+        if (which && !target?.matches(":hover")) {
+          hide();
+        }
+      },
+      hide,
+      request,
+    };
   },
 
   _initEmptyState(win) {
@@ -806,12 +971,26 @@ export const SkeinFocus = {
     });
     // A restored tab reuses the start tab; it is no longer the empty page.
     gBrowser.tabContainer.addEventListener("SSTabRestoring", e => e.target.removeAttribute("skein-empty"));
+    // A real tab opening in a space replaces that space's empty page. Only
+    // that space's: every space keeps its own Home. Decided after the opener
+    // is done, since the empty page is marked right after its TabOpen.
     gBrowser.tabContainer.addEventListener("TabOpen", e => {
-      if (e.target.hasAttribute("skein-empty")) {
-        return;
-      }
+      const opened = e.target;
       win.setTimeout(() => {
-        const isEmpty = x => x.hasAttribute("skein-empty") && !x.closing && !x.hasAttribute("pending") && x.linkedBrowser.currentURI.spec === EMPTY_URL && !x.linkedBrowser.webProgress?.isLoadingDocument;
+        if (opened.closing || opened.hasAttribute("skein-empty") || opened.pinned || opened.hasAttribute("skein-glance")) {
+          return;
+        }
+        const spaces = lazy.SkeinSpaces;
+        const space = spaces._tabSpace(win, opened);
+        const isEmpty = x =>
+          x !== opened &&
+          x.hasAttribute("skein-empty") &&
+          !x.closing &&
+          !x.selected &&
+          !x.hasAttribute("pending") &&
+          x.linkedBrowser.currentURI.spec === EMPTY_URL &&
+          !x.linkedBrowser.webProgress?.isLoadingDocument &&
+          spaces._tabSpace(win, x) === space;
         for (const t of gBrowser.tabs.filter(isEmpty)) {
           if (gBrowser.tabs.length > 1) {
             gBrowser.removeTab(t, { animate: false });
@@ -1073,14 +1252,33 @@ export const SkeinFocus = {
         returnFocus = null;
       }
       doc.documentElement.toggleAttribute("skein-shortcuts-open", open);
-      for (const button of doc.querySelectorAll(".skein-shortcuts-button")) {
-        button.toggleAttribute("checked", open);
-      }
     };
     close.addEventListener("click", () => toggle(false));
     overlay.addEventListener("mousedown", e => e.target === overlay && toggle(false));
     win.gBrowser?.tabContainer.addEventListener("TabSelect", () => toggle(false));
     win.SkeinShortcuts = { toggle, isOpen };
+  },
+
+  /**
+   * One browser, one switch: private browsing is a toggle in the ⋯ menu, not
+   * a second application. Turning it on opens a private window; turning it
+   * off goes back to a normal window and closes the private one (its tabs and
+   * data go with it, as private browsing promises).
+   */
+  togglePrivate(win) {
+    const { PrivateBrowsingUtils } = ChromeUtils.importESModule("resource://gre/modules/PrivateBrowsingUtils.sys.mjs");
+    const { BrowserWindowTracker } = ChromeUtils.importESModule("resource:///modules/BrowserWindowTracker.sys.mjs");
+    if (!PrivateBrowsingUtils.isWindowPrivate(win)) {
+      return win.OpenBrowserWindow({ private: true });
+    }
+    const normal = BrowserWindowTracker.getTopWindow({ private: false });
+    if (normal) {
+      normal.focus();
+    } else {
+      win.OpenBrowserWindow({ private: false });
+    }
+    win.BrowserCommands?.tryToCloseWindow ? win.BrowserCommands.tryToCloseWindow() : win.close();
+    return null;
   },
 
   /**
@@ -1138,12 +1336,119 @@ export const SkeinFocus = {
         },
         true
       );
+      this._initNewTabActions(win);
     }
     root.setAttribute("skein-newtab-mode", "true");
     urlbar.value = "";
     urlbar.focus();
     urlbar.select();
     urlbar.startQuery?.({ allowAutofill: false });
+    // The caret must be in the field, ready to type, whatever opened it.
+    win.setTimeout(() => {
+      if (root.hasAttribute("skein-newtab-mode") && win.document.activeElement !== urlbar.inputField) {
+        urlbar.inputField.focus();
+      }
+    }, 0);
+    win._skeinPlaceActions?.();
+  },
+
+  /**
+   * Quick actions under the floating new-tab bar: things you might want
+   * instead of a page, each with its shortcut, and the keys the bar itself
+   * understands. Clicking one keeps the bar's focus until it runs.
+   */
+  _initNewTabActions(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const mac = lazy.AppConstants.platform === "macosx";
+    const k = text => (mac ? text.replace("Ctrl+Alt+", "⌃⌥").replace("Ctrl+Shift+", "⇧⌘").replace("Ctrl+", "⌘").replace("Alt+", "⌥") : text);
+    const H = (tag, cls, text) => {
+      const node = doc.createElementNS("http://www.w3.org/1999/xhtml", tag);
+      if (cls) {
+        node.className = cls;
+      }
+      if (text) {
+        node.textContent = text;
+      }
+      return node;
+    };
+    const ICON = "chrome://browser/content/skein/icons/";
+    const spaces = () => lazy.SkeinSpaces;
+    const actions = [
+      { id: "home", label: "Home", icon: ICON + "house.svg", run: () => this.goHome(win), when: () => Services.prefs.getBoolPref("skein.ui.homeButton", true) },
+      { id: "notes", label: "Notes and tasks", keys: "Ctrl+Alt+N", icon: ICON + "notebook-pen.svg", run: () => win.SkeinNotesPanel?.toggle(true), when: () => Services.prefs.getBoolPref(PREF_NOTES, true) },
+      { id: "split", label: "Split view", keys: "Ctrl+Alt+V", icon: ICON + "columns-2.svg", run: () => this.toggleSplit(win), when: () => typeof win.gBrowser.addTabSplitView === "function" },
+      { id: "space", label: "New space", icon: ICON + "layers.svg", run: () => spaces().promptNewSpace(win) },
+      { id: "compact", label: "Compact mode", keys: "Ctrl+Alt+C", icon: ICON + "panel-left-close.svg", run: () => togglePref(PREF_COMPACT) },
+      { id: "private", label: "Private window", keys: "Ctrl+Shift+P", icon: ICON + "fingerprint.svg", run: () => this.togglePrivate(win) },
+      { id: "keys", label: "All shortcuts", keys: "Ctrl+Alt+K", icon: "chrome://browser/content/skein/keyboard.svg", run: () => win.SkeinShortcuts?.toggle(true) },
+    ];
+    const box = H("div");
+    box.id = "skein-newtab-actions";
+    // In the top layer, opened after the bar, so it sits above the bar's scrim.
+    box.setAttribute("popover", "manual");
+    box.setAttribute("role", "toolbar");
+    box.setAttribute("aria-label", "Quick actions");
+    const row = H("div", "skein-nta-row");
+    for (const action of actions) {
+      const b = H("button", "skein-nta-action");
+      b.dataset.action = action.id;
+      b.setAttribute("type", "button");
+      b.title = action.keys ? `${action.label} (${k(action.keys)})` : action.label;
+      const icon = H("span", "skein-nta-icon");
+      icon.style.backgroundImage = `url("${action.icon}")`;
+      b.append(icon, H("span", "skein-nta-label", action.label));
+      if (action.keys) {
+        b.append(H("kbd", "", k(action.keys)));
+      }
+      // Keep the caret in the bar while the pointer is down.
+      b.addEventListener("mousedown", e => e.preventDefault());
+      b.addEventListener("click", () => {
+        root.removeAttribute("skein-newtab-mode");
+        win.gURLBar.handleRevert();
+        win.gURLBar.view.close();
+        win.gBrowser.selectedBrowser.focus();
+        action.run();
+      });
+      action.node = b;
+      row.append(b);
+    }
+    const hints = H("div", "skein-nta-hints");
+    for (const [keys, label] of [
+      ["Enter", "open"],
+      [mac ? "⌥ Enter" : "Alt+Enter", "in a new tab"],
+      ["↑ ↓", "choose"],
+      ["Esc", "close"],
+    ]) {
+      const hint = H("span", "skein-nta-hint");
+      hint.append(H("kbd", "", keys), doc.createTextNode(" " + label));
+      hints.append(hint);
+    }
+    box.append(row, hints);
+    root.append(box);
+    // Sit just under the bar and its results, which change height as you type.
+    const place = () => {
+      if (!root.hasAttribute("skein-newtab-mode")) {
+        if (box.matches(":popover-open")) {
+          box.hidePopover();
+        }
+        return;
+      }
+      // The bar enters the top layer when it is focused, which happens first.
+      if (!box.matches(":popover-open")) {
+        box.showPopover();
+      }
+      for (const action of actions) {
+        action.node.hidden = action.when ? !action.when() : false;
+      }
+      const r = win.gURLBar.querySelector(".urlbar-background")?.getBoundingClientRect() || win.gURLBar.getBoundingClientRect();
+      box.style.left = `${Math.round(r.left)}px`;
+      box.style.width = `${Math.round(r.width)}px`;
+      box.style.top = `${Math.round(r.bottom + 10)}px`;
+    };
+    new win.ResizeObserver(() => win.requestAnimationFrame(place)).observe(win.gURLBar);
+    new win.MutationObserver(() => win.requestAnimationFrame(place)).observe(root, { attributes: true, attributeFilter: ["skein-newtab-mode"] });
+    win._skeinPlaceActions = () => win.requestAnimationFrame(place);
   },
 
   hideBar(win) {

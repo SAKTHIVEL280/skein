@@ -15,21 +15,24 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 | Floating address bar | Focusing the address field floats it centered over the page | — |
 | Menu and sidebar toggle at top left | ⋯ menu, then the sidebar button, which slides the sidebar out | sidebar button, `Ctrl+Alt+B` |
 | Compact mode | Sidebar glides out while the page widens; hover the edge to glide it back over the page; left or right side | `Ctrl+Alt+C` |
-| Floating new-tab bar | `Ctrl+T` / + floats the real address bar (autofill, suggestions, default engine); the pick opens in a new tab | `skein.focus.floatingNewTab` |
+| Floating new-tab bar | `Ctrl+T` / + floats one focused bar with the caret in it (autofill, suggestions, default engine); the page dims; quick actions with their shortcuts (Home, Notes, Split view, New space, Compact, Private window, All shortcuts) and key hints sit under it; the pick opens in a new tab | `skein.focus.floatingNewTab` |
+| Private browsing | One application: private browsing is a toggle in the ⋯ menu, not a second app or Start-menu entry | ⋯ → Private browsing, `Ctrl+Shift+P` |
 | Search results like Firefox/Zen | User agent says `Firefox/<version>`, so Google serves its full page (speed test and other widgets) | patch 0005 |
-| Essentials (pinned tiles) | Pinned tabs shown as a tile grid (up to four a row; one pin is a tile, not a bar); drag a tab up to pin it | drag, or right-click → Pin |
+| Essentials | Tiles at the top of the sidebar, shared by every space; always fit, never scroll (the grid grows); selecting one never switches space; closing one unloads it; only "Remove from Essentials" takes it out | right-click → Add to Essentials |
+| Pinned tabs | Full rows under the Essentials, one set per space; closing one unloads it; "Reset pinned tab" goes back to the pinned address; Unpin makes it an ordinary tab | right-click → Pin, `skein.tabs.keepPinnedOnClose` |
 | Close the last tab | Window stays open and shows an empty home page; no stray "New Tab" in the sidebar | `browser.tabs.closeWindowWithLastTab` (false) |
 | Recent-tab switching | Quick `Ctrl+Tab` flips to the last tab; hold to see all tabs | `browser.ctrlTab.sortByRecentlyUsed` |
 | Glance | Alt+click or right-click → Open in Glance: floating card over a dimmed page; Open as tab / Close / Esc | `skein.glance.altClick` |
 | Split view | Firefox's split view with each page as a card | `Ctrl+Alt+V`, tab menu |
-| Essentials per space | Pinned tabs belong to the space they were pinned in | — |
 | Tab close on hover | Close button on the right, shown on hover | `skein.ui.tabCloseButton` |
-| Hover top bar | Slides down at the top edge; window buttons and drag area | `skein.ui.topBar` |
+| Top bar | Drops down at the top edge over the whole width (top-right corner included); window buttons at the far right; joins the sidebar and the page card as one shape with inward curves and one shadow; revealed by pointer position at the window edge (works behind the Windows resize border), with a short dwell | `skein.ui.topBar`, `skein.ui.topBarJoin`, `skein.ui.topBarPinned`, `skein.ui.edgeReveal`, `skein.ui.revealDelay` |
 | Workspaces | Skein Spaces, at the bottom of the sidebar like Zen; never pushed into the >> menu | Spaces widget |
-| Workspace indicator | Active space's name and colour above its tabs; click for the space menu | — |
+| Workspace indicator | Active space's icon and name above its tabs; the whole control is the click target; click for a switcher of every space with edit, new and delete | — |
+| Space creation | A sheet with live preview: name, 170 open-source line icons (Lucide, ISC) with search and categories, 28 colours plus any custom colour, theme (soft, vivid, solid, mono), intensity, second colour, grain, and a container (existing or made on the spot) | ⋯ → New space, space menu → Edit, `about:skein` |
+| Space themes | Each space paints the frame with its own gradient, grain and intensity; the Home page follows | space editor |
 | Quiet sidebar | 36px tab rows, no pressed look on the sidebar button, no rule above the bottom buttons, extensions button only when needed | `skein.ui.zen` |
-| Workspace footer | Space dots or line icons centred at the bottom, + at the end; sidebar tools move to the ⋯ menu | `skein.ui.sidebarTools` |
-| Space icons | Monochrome line icons from Firefox's own icon set (no emoji) | space menu → Icon, `about:skein` |
+| Workspace footer | One ⋯ button (Home, Notes and tasks, Focus, Shortcuts, Private browsing, Compact mode, Edit space, Settings) at the bottom left, space icons centred, + at the end | `skein.ui.sidebarTools` |
+| Space icons | Monochrome line icons (Lucide, ISC licence, in-tree; no emoji) | space editor |
 | Drag tab to a space | Drop a tab on a space's icon (or on the space name) to move it; hold it there to switch to that space and keep dragging | — |
 | New Tab at the top | Under the Essentials, like Zen | `skein.ui.newTabTop` |
 | Empty space | Shows the empty page; closing a space's last tab stays in the space | — |
@@ -53,7 +56,13 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
   (`Ctrl+Alt+N`), with Markdown paste and export; Zen has no equivalent.
 - A keyboard shortcuts sheet (Ctrl+Alt+K) that includes skill bindings.
 - A Home page per space with built-in and agent-made widgets (validated
-  data, never code).
+  data, never code). The whole page is the canvas: widgets (the clock too)
+  move and resize anywhere, never overlap, never push the page into
+  scrolling, and keep a minimum size.
+- Agents see what is on screen: `.status.json` reports the live layout,
+  apply requests are answered at once (`.skein/apply.py`), a dry run validates
+  without applying, a stuck auto-hiding bar is rolled back, and an opt-in
+  window preview blanks the page, address and tab titles first.
 - `skein.ui.motion` and `skein.ui.revealDelay` tune or switch off every
   animation.
 - A skill manager in `about:skein`: per-skill switch, files and validator

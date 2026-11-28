@@ -68,12 +68,18 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   (`skein.ui.sidebarUrlbar` adds a quiet padlock-and-site line back;
   `skein.ui.topSearchBar` restores the classic top toolbar). A new window
   opens on a calm empty page, not a "New Tab" entry.
-- Essentials: pinned tabs show as tiles at the top of the sidebar; drag a tab
-  there to keep it. Each space has its own Essentials. Spaces sit centred at
-  the bottom of the sidebar as colour dots or monochrome line icons, with +
-  for a new space; the active space's name sits above its tabs (click it to
-  rename, recolour, pick an icon or bind a container), and the window takes a
-  faint tint of its colour. Drag a tab onto a space to move it there, or hold
+- Essentials and pins: Essentials are tiles at the top of the sidebar, shared
+  by every space, and always fit without scrolling. Pinned tabs are rows under
+  them, one set per space. Closing either unloads it instead of closing it;
+  "Reset pinned tab" goes back to the address it was pinned with, and Unpin
+  makes a pin an ordinary tab again. Spaces sit centred at the bottom of the
+  sidebar as line icons, with + for a new space; the active space's icon and
+  name sit above its tabs (click to switch, edit or add spaces). A space
+  editor with live preview picks the name, one of 170 open-source icons
+  (Lucide, ISC licence), one of 28 colours or any colour, a theme (soft,
+  vivid, solid, mono, with intensity, a second colour and grain) and a
+  container, which can be made on the spot. The window frame and the Home
+  page take the space's theme. Drag a tab onto a space to move it there, or hold
   it there to switch to that space and keep dragging. An empty
   space shows the calm empty page, and closing a space's last tab keeps you
   in that space. Switching slides the tab list in from the side you are
@@ -85,16 +91,19 @@ Reproduce it: `python3 scripts/dev/demo.py`.
   small card above the space icons shows what is playing, with previous,
   play/pause, next and mute; click the title to go to the tab
   (`skein.ui.mediaControls`).
-- Keyboard shortcuts: the keyboard button in the sidebar footer, or
+- The ⋯ button at the bottom left of the sidebar holds Home, Notes and tasks,
+  Focus, Keyboard shortcuts, Private browsing (a toggle; Skein is one
+  application, not two), Compact mode, Edit space and Settings.
+- Keyboard shortcuts: ⋯ → Keyboard shortcuts, or
   `Ctrl+Alt+K`, lists every shortcut, including the ones your skills add.
   Spaces: `Ctrl+Alt+1` to `9`, `Ctrl+Alt+]` and `Ctrl+Alt+[`.
-- Home (the house button in the sidebar footer, and what an empty space
-  shows): a clock, the space's tasks, note and focus time, plus widgets your
+- Home (⋯ → Home, and what an empty space shows): a clock, the space's tasks, note and focus time, plus widgets your
   agent makes. Ask it, for example, "use /skein to add a home widget with
   links to my team's docs"; widgets are plain data (links, lists, clocks,
   countdowns, quotes, text) that Skein validates and draws itself, never
-  code. Choose what shows with the Widgets button on the page. Drag a widget
-  to move it and drag its corner to resize it; Snap to grid lines them up on
+  code. Choose what shows with the Widgets button on the page. The whole page
+  is the canvas: drag a widget (the clock too) anywhere and drag its corner to
+  resize it; widgets never overlap or push the page into scrolling; Snap to grid lines them up on
   12 columns, and Reset layout puts them back. Each space has its own Home by
   default; "One Home for all spaces" in the same menu shares one
   (`skein.home.scope`).
@@ -192,5 +201,8 @@ of patches, listed in [PATCHES.md](PATCHES.md). No Zen Browser code is used.
 ## Licence
 
 [MPL 2.0](LICENSE). Firefox source code is © Mozilla contributors under the
-same licence. "Firefox" and "Mozilla" are trademarks of the Mozilla Foundation;
+same licence. The space icons in `skein/browser/components/skein/content/icons/`
+are from [Lucide](https://lucide.dev) (ISC licence, parts derived from
+Feather, MIT); both licences are in that folder's `LICENSE` and are
+compatible with MPL 2.0. "Firefox" and "Mozilla" are trademarks of the Mozilla Foundation;
 Skein does not use them as its name or branding.
