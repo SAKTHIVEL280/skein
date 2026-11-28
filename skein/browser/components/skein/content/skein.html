@@ -48,6 +48,11 @@
           <p class="path-row"><code id="custom-dir"></code> <button id="copy-dir-button">Copy path</button> <button id="open-dir-button">Open folder</button></p>
           <p>With Claude Code, run this in a terminal, then describe the change:</p>
           <p class="path-row"><code id="agent-command"></code> <button id="copy-command-button">Copy command</button></p>
+          <p>
+            <label class="toggle"><input id="preview-toggle" type="checkbox" /> Let agents see a preview of the window</label>
+            <span class="sub">After each change Skein saves a picture of the window in the customization folder, so your agent can check
+              its work. The page, the address, tab titles and icons, notes and media are painted over first. Off by default.</span>
+          </p>
           <div class="setting-row">
             <p>
               The folder contains <code>SKILL.md</code>, the instructions any agent should read first.
@@ -107,6 +112,7 @@
             <label for="new-space-name">New space</label>
             <input id="new-space-name" type="text" maxlength="64" placeholder="Name" required />
             <button type="submit">Add</button>
+            <button id="new-space-editor" type="button">Customize a new space…</button>
           </form>
         </div>
       </section>

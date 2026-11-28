@@ -3,7 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const { SkeinCustomization } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinCustomization.sys.mjs");
-const { SkeinSpaces, SPACE_COLORS, SPACE_ICONS } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+const { SkeinSpaces, colorValue } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+const { iconUrl } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinIcons.sys.mjs");
 const { SkeinPrivacy, LEAK_TEST_URLS } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinPrivacy.sys.mjs");
 const { ContextualIdentityService } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
 
@@ -52,6 +53,7 @@ function renderStatus() {
   $("status-problems").replaceChildren(...problems);
   $("status-warnings").replaceChildren(...(status.warnings || []).map(w => el("li", {}, el("code", {}, w.file), ` ${w.message}`)));
   $("safe-mode-toggle").checked = Services.prefs.getBoolPref("skein.safeMode", false);
+  $("preview-toggle").checked = Services.prefs.getBoolPref("skein.agent.preview", false);
   $("custom-dir").textContent = SkeinCustomization.dir;
   $("agent-command").textContent = `cd "${SkeinCustomization.dir}" && claude`;
 }
@@ -265,17 +267,14 @@ function renderSpaces() {
         ariaLabel: "Space name",
         onchange: () => SkeinSpaces.updateSpace(space.id, { name: name.value }),
       });
-      const icon = el(
-        "select",
-        { ariaLabel: "Space icon", onchange: () => SkeinSpaces.updateSpace(space.id, { icon: icon.value }) },
-        el("option", { value: "", selected: !space.icon }, "Colour dot"),
-        ...Object.entries(SPACE_ICONS).map(([id, i]) => el("option", { value: id, selected: id === space.icon }, i.label))
-      );
-      const color = el(
-        "select",
-        { ariaLabel: "Space color", onchange: () => SkeinSpaces.updateSpace(space.id, { color: color.value }) },
-        ...SPACE_COLORS.map(c => el("option", { value: c, selected: c === space.color }, c[0].toUpperCase() + c.slice(1)))
-      );
+      const icon = el("span", { class: "space-icon", ariaHidden: "true" });
+      icon.style.setProperty("--space-color", colorValue(space.color));
+      const url = space.icon && iconUrl(space.icon);
+      if (url) {
+        icon.style.backgroundImage = `url("${url}")`;
+      } else {
+        icon.classList.add("dot");
+      }
       const container = el(
         "select",
         { ariaLabel: "Container for new tabs", onchange: () => SkeinSpaces.updateSpace(space.id, { containerId: Number(container.value) }) },
@@ -287,8 +286,8 @@ function renderSpaces() {
         {},
         icon,
         el("span", { class: "grow" }, name),
-        color,
         container,
+        el("button", { onclick: () => SkeinSpaces.openEditor(browserWindow(), space.id) }, "Edit…"),
         el("button", { disabled: SkeinSpaces.spaces.length <= 1, onclick: () => SkeinSpaces.deleteSpace(space.id) }, "Delete")
       );
     })
@@ -326,6 +325,7 @@ function copy(text) {
 $("rollback-button").addEventListener("click", () => SkeinCustomization.rollbackToPrevious());
 $("disable-all-button").addEventListener("click", () => SkeinCustomization.disableAll());
 $("safe-mode-toggle").addEventListener("change", event => Services.prefs.setBoolPref("skein.safeMode", event.target.checked));
+$("preview-toggle").addEventListener("change", event => Services.prefs.setBoolPref("skein.agent.preview", event.target.checked));
 $("copy-dir-button").addEventListener("click", () => copy(SkeinCustomization.dir));
 $("copy-command-button").addEventListener("click", () => copy($("agent-command").textContent));
 $("open-dir-button").addEventListener("click", () => {
@@ -341,6 +341,7 @@ $("write-permissions-button").addEventListener("click", async () => {
   const path = await SkeinCustomization.writeAgentPermissions();
   $("write-permissions-result").textContent = `Written to ${path}. Check that your agent honours it by asking it to read a denied file.`;
 });
+$("new-space-editor").addEventListener("click", () => SkeinSpaces.openEditor(browserWindow(), null));
 $("new-space-form").addEventListener("submit", event => {
   event.preventDefault();
   SkeinSpaces.createSpace($("new-space-name").value);

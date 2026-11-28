@@ -520,3 +520,20 @@ button.danger {
     transition: none;
   }
 }
+
+.space-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: center / 16px no-repeat;
+  -moz-context-properties: fill;
+  fill: var(--space-color);
+
+  &.dot {
+    width: 10px;
+    height: 10px;
+    margin: 4px;
+    border-radius: 50%;
+    background: var(--space-color);
+  }
+}

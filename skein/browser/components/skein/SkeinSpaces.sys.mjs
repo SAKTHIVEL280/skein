@@ -15,6 +15,8 @@
  * (hideTab/showTab, SessionStore custom values). It contains no Zen code.
  */
 
+import { ICONS, ICON_BASE, iconId, iconUrl } from "moz-src:///browser/components/skein/SkeinIcons.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -33,45 +35,85 @@ const HIDDEN_BY = "skein-spaces";
 const WIDGET_ID = "skein-spaces-widget";
 const TOPIC_CHANGED = "skein-spaces-changed";
 
-export const SPACE_COLORS = ["blue", "turquoise", "green", "yellow", "orange", "red", "pink", "purple"];
-const COLOR_VALUES = {
+/** Named colours a space can use; any #rrggbb works too (custom colour). */
+export const SPACE_PALETTE = {
   blue: "#37adff",
+  sky: "#5ec8f8",
+  cyan: "#22c3d6",
   turquoise: "#00c79a",
+  teal: "#14b8a6",
+  mint: "#6ee7b7",
+  emerald: "#10b981",
   green: "#51cd00",
+  lime: "#a3e635",
   yellow: "#ffcb00",
+  amber: "#f5a524",
   orange: "#ff9f00",
+  peach: "#ffb38a",
+  coral: "#ff7a6b",
   red: "#ff613d",
+  cherry: "#e5484d",
+  rose: "#f43f5e",
   pink: "#ff4bda",
+  magenta: "#d946ef",
   purple: "#af51f5",
+  violet: "#8b5cf6",
+  lavender: "#b4a7f5",
+  indigo: "#6366f1",
+  navy: "#3b5bdb",
+  slate: "#64748b",
+  graphite: "#4b5563",
+  stone: "#a8a29e",
+  sand: "#d6c7a1",
 };
+/** Kept for callers that list the names. */
+export const SPACE_COLORS = Object.keys(SPACE_PALETTE);
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+/** A palette name or a #rrggbb custom colour; anything else is dropped. */
+export function spaceColor(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+  if (Object.hasOwn(SPACE_PALETTE, value)) {
+    return value;
+  }
+  return HEX_RE.test(value) ? value.toLowerCase() : "";
+}
+
+export function colorValue(color) {
+  return SPACE_PALETTE[color] || (HEX_RE.test(color || "") ? color : SPACE_PALETTE.blue);
+}
+
+/** How a space paints the window frame (skein-browser.css, "Theming"). */
+export const THEME_STYLES = ["soft", "vivid", "solid", "mono"];
+const DEFAULT_THEME = { style: "soft", amount: 60, color2: "", grain: false };
+
+export function spaceTheme(value) {
+  const t = value && typeof value === "object" ? value : {};
+  const amount = Number.isFinite(t.amount) ? Math.round(Math.min(100, Math.max(0, t.amount))) : DEFAULT_THEME.amount;
+  return {
+    style: THEME_STYLES.includes(t.style) ? t.style : DEFAULT_THEME.style,
+    amount,
+    color2: spaceColor(t.color2),
+    grain: t.grain === true,
+  };
+}
 
 const TAB_DROP_TYPE = "application/x-moz-tabbrowser-tab";
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
 const HOVER_SWITCH_MS = 550;
-const UC = "resource://usercontext-content/";
-/** Monochrome line icons a space may use instead of its colour dot. */
-export const SPACE_ICONS = {
-  home: { label: "Home", url: "chrome://browser/skin/home.svg" },
-  work: { label: "Work", url: UC + "briefcase.svg" },
-  code: { label: "Code", url: "chrome://global/skin/icons/developer.svg" },
-  mail: { label: "Mail", url: "chrome://browser/skin/mail.svg" },
-  reading: { label: "Reading", url: "chrome://browser/skin/reader-mode.svg" },
-  research: { label: "Research", url: "chrome://global/skin/icons/search-glass.svg" },
-  projects: { label: "Projects", url: "chrome://global/skin/icons/folder.svg" },
-  favourites: { label: "Favourites", url: "chrome://global/skin/icons/heart.svg" },
-  shopping: { label: "Shopping", url: UC + "cart.svg" },
-  finance: { label: "Finance", url: UC + "dollar.svg" },
-  travel: { label: "Travel", url: UC + "vacation.svg" },
-  leisure: { label: "Leisure", url: UC + "chill.svg" },
-  food: { label: "Food", url: UC + "food.svg" },
-  nature: { label: "Nature", url: UC + "tree.svg" },
-  private: { label: "Private", url: UC + "fingerprint.svg" },
-  gifts: { label: "Gifts", url: UC + "gift.svg" },
-};
+const ESSENTIAL_KEY = "skeinEssential";
+const PINNED_URL_KEY = "skeinPinnedUrl";
 
-/** A known icon id, or "" (the colour dot). Anything else is dropped. */
+/** Space icons are Lucide line icons (SkeinIcons.sys.mjs). */
+export const SPACE_ICONS = Object.fromEntries(
+  ICONS.map(([id, category]) => [id, { label: id.replace(/-/g, " ").replace(/^./, c => c.toUpperCase()), url: ICON_BASE + id + ".svg", category }])
+);
+
+/** A known icon id (ids from earlier versions are upgraded), or "" (the colour dot). */
 export function spaceIcon(value) {
-  return typeof value === "string" && Object.hasOwn(SPACE_ICONS, value) ? value : "";
+  return iconId(value);
 }
 
 function newId() {
@@ -97,13 +139,14 @@ export const SkeinSpaces = {
             .map(s => ({
               id: s.id,
               name: s.name.slice(0, 64),
-              color: SPACE_COLORS.includes(s.color) ? s.color : "blue",
+              color: spaceColor(s.color) || "blue",
               containerId: Number.isInteger(s.containerId) && s.containerId > 0 ? s.containerId : 0,
               icon: spaceIcon(s.icon),
+              theme: spaceTheme(s.theme),
             }))
         : [];
       if (!list.length) {
-        list = [{ id: "home", name: "Home", color: "blue", containerId: 0, icon: "" }];
+        list = [{ id: "home", name: "Home", color: "blue", containerId: 0, icon: "", theme: spaceTheme() }];
       }
       this._spaces = list;
     }
@@ -126,24 +169,26 @@ export const SkeinSpaces = {
     return this.spaces.find(s => s.id === id) || null;
   },
 
-  createSpace(name, { color, containerId = 0, icon = "" } = {}) {
+  createSpace(name, { color, containerId = 0, icon = "", theme } = {}) {
     name = String(name).trim().slice(0, 64);
     if (!name) {
       return null;
     }
+    const cycle = ["blue", "turquoise", "green", "yellow", "orange", "red", "pink", "purple"];
     const space = {
       id: newId(),
       name,
-      color: SPACE_COLORS.includes(color) ? color : SPACE_COLORS[this.spaces.length % SPACE_COLORS.length],
+      color: spaceColor(color) || cycle[this.spaces.length % cycle.length],
       containerId: Number.isInteger(containerId) && containerId > 0 ? containerId : 0,
       icon: spaceIcon(icon),
+      theme: spaceTheme(theme),
     };
     this.spaces.push(space);
     this._save();
     return space;
   },
 
-  updateSpace(id, { name, color, containerId, icon }) {
+  updateSpace(id, { name, color, containerId, icon, theme }) {
     const space = this.getSpace(id);
     if (!space) {
       return;
@@ -151,8 +196,11 @@ export const SkeinSpaces = {
     if (typeof name === "string" && name.trim()) {
       space.name = name.trim().slice(0, 64);
     }
-    if (SPACE_COLORS.includes(color)) {
-      space.color = color;
+    if (spaceColor(color)) {
+      space.color = spaceColor(color);
+    }
+    if (theme && typeof theme === "object") {
+      space.theme = spaceTheme({ ...space.theme, ...theme });
     }
     if (Number.isInteger(containerId) && containerId >= 0) {
       space.containerId = containerId;
@@ -168,6 +216,14 @@ export const SkeinSpaces = {
     if (this.spaces.length <= 1 || !this.getSpace(id)) {
       return false;
     }
+    // Which tabs were in it, decided before the space is gone (afterwards
+    // they would read as "no space" and follow whatever space is active).
+    const members = new Map();
+    for (const win of lazy.BrowserWindowTracker.orderedWindows) {
+      if (this._windows.get(win)) {
+        members.set(win, win.gBrowser.tabs.filter(t => this._tabSpace(win, t) === id));
+      }
+    }
     this._spaces = this.spaces.filter(s => s.id !== id);
     const fallback = this._spaces[0].id;
     for (const win of lazy.BrowserWindowTracker.orderedWindows) {
@@ -175,10 +231,13 @@ export const SkeinSpaces = {
       if (!state) {
         continue;
       }
-      for (const tab of win.gBrowser.tabs) {
-        if (this._tabSpace(win, tab) === id) {
-          this._setTabSpace(tab, fallback);
+      for (const tab of members.get(win) || []) {
+        // Its empty page was only a stand-in for the space.
+        if (tab.hasAttribute("skein-empty") && !tab.selected && win.gBrowser.tabs.length > 1) {
+          win.gBrowser.removeTab(tab, { animate: false });
+          continue;
         }
+        this._setTabSpace(tab, fallback);
       }
       if (state.active === id) {
         this.switchTo(win, fallback);
@@ -253,6 +312,11 @@ export const SkeinSpaces = {
     });
     container.addEventListener("TabSelect", event => {
       const tab = event.target;
+      // Essentials belong to every space: selecting one never switches.
+      if (this.isEssential(tab)) {
+        state.lastTab.set(state.active, tab);
+        return;
+      }
       const space = this._tabSpace(win, tab);
       if (state.keepSpace && space !== state.keepSpace) {
         const keep = state.keepSpace;
@@ -277,6 +341,7 @@ export const SkeinSpaces = {
       if (saved && this.getSpace(saved)) {
         tab._skeinSpace = saved;
       }
+      this._restoreEssential(tab);
       this._syncVisibility(win);
     });
     win.addEventListener("SSWindowStateReady", () => {
@@ -294,6 +359,7 @@ export const SkeinSpaces = {
       }
     }
     this._installTabMenu(win);
+    this._initPinned(win);
     this._syncVisibility(win);
     this._render(win);
   },
@@ -338,6 +404,12 @@ export const SkeinSpaces = {
     if (tab._skeinPending && this.getSpace(tab._skeinPending)) {
       return tab._skeinPending;
     }
+    // Its space is gone: it settles in the first space for good, instead of
+    // following whichever space is shown.
+    if ((tab._skeinSpace || saved) && this.spaces[0]) {
+      this._setTabSpace(tab, this.spaces[0].id);
+      return this.spaces[0].id;
+    }
     return this._windows.get(win)?.active || this.spaces[0].id;
   },
 
@@ -360,7 +432,8 @@ export const SkeinSpaces = {
       }
       const space = this._tabSpace(win, tab);
       // Pinned tabs cannot be hidden by tabbrowser; Skein's style hides them.
-      tab.toggleAttribute("skein-space-hidden", tab.pinned && space !== state.active);
+      // Essentials show in every space; pins only in their own.
+      tab.toggleAttribute("skein-space-hidden", tab.pinned && !this.isEssential(tab) && space !== state.active);
       if (tab.pinned || space === state.active) {
         // Only un-hide what Skein hid; extensions may hide tabs too.
         if (tab.hidden && tab._skeinHidden) {
@@ -412,10 +485,10 @@ export const SkeinSpaces = {
     } catch (e) {}
 
     const selected = gBrowser.selectedTab;
-    if (this._tabSpace(win, selected) !== id) {
-      const inSpace = gBrowser.tabs.filter(t => !t.closing && this._tabSpace(win, t) === id);
+    if (this.isEssential(selected) || this._tabSpace(win, selected) !== id) {
+      const inSpace = gBrowser.tabs.filter(t => !t.closing && !this.isEssential(t) && this._tabSpace(win, t) === id);
       let target = state.lastTab.get(id);
-      if (!target || !inSpace.includes(target)) {
+      if (!target || target.closing || !target.isConnected || !(inSpace.includes(target) || this.isEssential(target))) {
         target = inSpace[inSpace.length - 1];
       }
       if (!target) {
@@ -471,18 +544,6 @@ export const SkeinSpaces = {
     this._syncVisibility(win);
   },
 
-  promptNewSpace(win) {
-    const input = { value: "" };
-    const ok = Services.prompt.prompt(win, "New space", "Name for the new space:", input, null, {});
-    if (!ok) {
-      return;
-    }
-    const space = this.createSpace(input.value);
-    if (space) {
-      this.switchTo(win, space.id);
-    }
-  },
-
   /** A space with no tabs shows the calm empty page (hidden from the tab
    * list) rather than a New Tab page that grabs the address bar. */
   _placeholderTab(win, id) {
@@ -496,6 +557,192 @@ export const SkeinSpaces = {
     }
     this._setTabSpace(tab, id);
     return tab;
+  },
+
+  /* ---------------------------------------------------- essentials, pins */
+
+  /*
+   * Two kinds of kept tabs, both Firefox pinned tabs underneath (so "close
+   * other tabs" and friends leave them alone):
+   *  - Essentials: tiles at the top of the sidebar, shared by every space.
+   *    Closing one unloads it; it stays. It only leaves through "Remove from
+   *    Essentials". There is no "Unpin" for an Essential.
+   *  - Pins: rows under the Essentials, one set per space. Closing one
+   *    unloads it; "Reset pinned tab" goes back to the address it was pinned
+   *    with; "Unpin" makes it an ordinary tab again (it leaves the pinned
+   *    area).
+   */
+
+  isEssential(tab) {
+    return !!tab?.pinned && tab.hasAttribute("skein-essential");
+  },
+
+  _restoreEssential(tab) {
+    let saved = "";
+    try {
+      saved = lazy.SessionStore.getCustomTabValue(tab, ESSENTIAL_KEY);
+    } catch (e) {}
+    tab.toggleAttribute("skein-essential", saved === "1");
+  },
+
+  /** Make tabs Essentials (on) or ordinary tabs of the active space (off). */
+  setEssential(win, tabs, on) {
+    const gBrowser = win.gBrowser;
+    for (const tab of tabs.filter(t => !t.closing && !t.hasAttribute("skein-empty") && !t.hasAttribute("skein-glance"))) {
+      if (on) {
+        if (!tab.pinned) {
+          gBrowser.pinTab(tab);
+        }
+        tab.setAttribute("skein-essential", "");
+        try {
+          lazy.SessionStore.setCustomTabValue(tab, ESSENTIAL_KEY, "1");
+        } catch (e) {}
+        // Essentials come first, pins after them.
+        const essentials = gBrowser.tabs.filter(t => t !== tab && this.isEssential(t)).length;
+        if (tab._tPos !== essentials) {
+          gBrowser.moveTabTo(tab, { tabIndex: essentials });
+        }
+      } else {
+        tab.removeAttribute("skein-essential");
+        try {
+          lazy.SessionStore.deleteCustomTabValue(tab, ESSENTIAL_KEY);
+        } catch (e) {}
+        this._setTabSpace(tab, this.activeSpace(win)?.id || this.spaces[0].id);
+        gBrowser.unpinTab(tab);
+      }
+    }
+    this._syncVisibility(win);
+  },
+
+  _pinnedUrl(tab) {
+    try {
+      return lazy.SessionStore.getCustomTabValue(tab, PINNED_URL_KEY) || "";
+    } catch (e) {
+      return "";
+    }
+  },
+
+  /** A pin goes back to the address it was pinned with. */
+  resetPinned(win, tab) {
+    const url = this._pinnedUrl(tab);
+    if (!tab.pinned || !url) {
+      return;
+    }
+    tab.linkedBrowser.fixupAndLoadURIString(url, {
+      triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ userContextId: tab.userContextId }),
+    });
+  },
+
+  /** Close on an Essential or a pin: switch away and unload it; it stays. */
+  _unloadKept(win, tab) {
+    const gBrowser = win.gBrowser;
+    if (tab.selected) {
+      const state = this._windows.get(win);
+      const others = gBrowser.visibleTabs.filter(t => t !== tab && !t.closing && !t.pinned && !t.hasAttribute("skein-glance"));
+      others.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+      gBrowser.selectedTab = others[0] || this._placeholderTab(win, state?.active || this.spaces[0].id);
+    }
+    win.setTimeout(() => {
+      if (!tab.closing && tab.isConnected && !tab.selected && tab.linkedPanel) {
+        gBrowser.discardBrowser(tab, true);
+      }
+    }, 0);
+  },
+
+  _initPinned(win) {
+    const gBrowser = win.gBrowser;
+    const container = gBrowser.tabContainer;
+    for (const tab of gBrowser.tabs) {
+      if (tab.pinned) {
+        this._restoreEssential(tab);
+      }
+    }
+    // Before pins existed every pinned tab was an Essential: keep them so.
+    if (!Services.prefs.getBoolPref("skein.tabs.essentialsMigrated", false)) {
+      Services.prefs.setBoolPref("skein.tabs.essentialsMigrated", true);
+      const pinned = gBrowser.tabs.filter(t => t.pinned);
+      if (pinned.length) {
+        this.setEssential(win, pinned, true);
+      }
+    }
+    container.addEventListener("TabPinned", e => {
+      const tab = e.target;
+      win.setTimeout(() => {
+        if (!tab.pinned || tab.closing) {
+          return;
+        }
+        if (!this._pinnedUrl(tab)) {
+          const spec = tab.linkedBrowser?.currentURI?.spec;
+          if (spec && !spec.startsWith("about:blank")) {
+            try {
+              lazy.SessionStore.setCustomTabValue(tab, PINNED_URL_KEY, spec);
+            } catch (err) {}
+          }
+        }
+        // A new pin belongs to the space it was pinned in.
+        if (!this.isEssential(tab)) {
+          this._setTabSpace(tab, this._tabSpace(win, tab));
+          const essentials = gBrowser.tabs.filter(t => this.isEssential(t)).length;
+          if (tab._tPos < essentials) {
+            gBrowser.moveTabTo(tab, { tabIndex: essentials });
+          }
+        }
+        this._syncVisibility(win);
+      }, 0);
+    });
+    container.addEventListener("TabUnpinned", e => {
+      const tab = e.target;
+      tab.removeAttribute("skein-essential");
+      try {
+        lazy.SessionStore.deleteCustomTabValue(tab, ESSENTIAL_KEY);
+        lazy.SessionStore.deleteCustomTabValue(tab, PINNED_URL_KEY);
+      } catch (err) {}
+      if (this._tabSpace(win, tab) !== this._windows.get(win)?.active) {
+        this._setTabSpace(tab, this._windows.get(win)?.active || this.spaces[0].id);
+      }
+      this._syncVisibility(win);
+    });
+    // Closing (Ctrl+W, the close button, middle click) keeps both kinds and
+    // unloads them. "Close Tab" from the tab menu still closes for real.
+    let bulk = 0;
+    const removeTabs = gBrowser.removeTabs;
+    gBrowser.removeTabs = function (...args) {
+      bulk++;
+      try {
+        return removeTabs.apply(this, args);
+      } finally {
+        bulk--;
+      }
+    };
+    // Ctrl+W on a kept tab: Firefox would jump to the first unpinned tab,
+    // which may belong to another space.
+    const commands = win.BrowserCommands;
+    if (commands?.closeTabOrWindow) {
+      const close = commands.closeTabOrWindow;
+      commands.closeTabOrWindow = function (event) {
+        const tab = gBrowser.selectedTab;
+        if (tab.pinned && !gBrowser.multiSelectedTabsCount && Services.prefs.getBoolPref("skein.tabs.keepPinnedOnClose", true)) {
+          SkeinSpaces._unloadKept(win, tab);
+          return;
+        }
+        return close.call(this, event);
+      };
+    }
+    const removeTab = gBrowser.removeTab;
+    gBrowser.removeTab = function (tab, params = {}) {
+      if (
+        tab?.pinned &&
+        !tab.closing &&
+        !bulk &&
+        (params.isUserTriggered || params.triggeringEvent) &&
+        Services.prefs.getBoolPref("skein.tabs.keepPinnedOnClose", true) &&
+        !win.closed
+      ) {
+        SkeinSpaces._unloadKept(win, tab);
+        return;
+      }
+      return removeTab.call(this, tab, params);
+    };
   },
 
   /* ------------------------------------------------------------------- UI */
@@ -526,27 +773,17 @@ export const SkeinSpaces = {
         list.className = "skein-spaces-list";
         list.setAttribute("role", "tablist");
         list.setAttribute("aria-label", "Spaces");
-        const home = doc.createXULElement("toolbarbutton");
-        home.className = "skein-home-button toolbarbutton-1";
-        home.setAttribute("label", "Home");
-        home.setAttribute("tooltiptext", "Home: notes, tasks and widgets for this space");
-        home.addEventListener("command", () => {
-          const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
-          SkeinFocus.goHome(doc.defaultView);
-        });
-        const notes = doc.createXULElement("toolbarbutton");
-        notes.className = "skein-notes-button toolbarbutton-1";
-        notes.setAttribute("label", "Notes and tasks");
-        notes.setAttribute("tooltiptext", "Notes, tasks and focus (Ctrl+Alt+N)");
-        notes.addEventListener("command", () => doc.defaultView.SkeinNotesPanel?.toggle());
-        const keys = doc.createXULElement("toolbarbutton");
-        keys.className = "skein-shortcuts-button toolbarbutton-1";
-        keys.setAttribute("label", "Keyboard shortcuts");
-        keys.setAttribute("tooltiptext", "Keyboard shortcuts (Ctrl+Alt+K)");
-        keys.addEventListener("command", () => doc.defaultView.SkeinShortcuts?.toggle());
+        // Home, notes and tasks, focus and shortcuts live in one menu that
+        // opens from the bottom-left corner, so the footer stays quiet.
+        const more = doc.createXULElement("toolbarbutton");
+        more.className = "skein-footer-more toolbarbutton-1";
+        more.setAttribute("label", "More");
+        more.setAttribute("tooltiptext", "Home, notes, focus, shortcuts and more");
+        more.setAttribute("aria-haspopup", "menu");
+        more.addEventListener("command", () => this._openMoreMenu(doc.defaultView, more));
         const tools = doc.createXULElement("hbox");
         tools.className = "skein-footer-tools";
-        tools.append(home, notes, keys);
+        tools.append(more);
         item.appendChild(tools);
         item.appendChild(list);
         const add = doc.createXULElement("toolbarbutton");
@@ -559,6 +796,85 @@ export const SkeinSpaces = {
         return item;
       },
     });
+  },
+
+  /** The footer's ⋯ menu, opening upwards from the bottom-left corner. */
+  _openMoreMenu(win, anchor) {
+    const doc = win.document;
+    doc.getElementById("skein-more-menu")?.remove();
+    const popup = doc.createXULElement("menupopup");
+    popup.id = "skein-more-menu";
+    const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
+    const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
+    const mac = Services.appinfo.OS === "Darwin";
+    const keys = k => (mac ? k.replace("Ctrl+Alt+", "⌃⌥").replace("Ctrl+", "⌘") : k);
+    const item = (id, label, icon, handler, { accel = "", type = "", checked = false, disabled = false } = {}) => {
+      const node = doc.createXULElement("menuitem");
+      node.id = id;
+      node.setAttribute("label", label);
+      if (type) {
+        node.setAttribute("type", type);
+        node.toggleAttribute("checked", checked);
+      } else if (icon) {
+        node.className = "menuitem-iconic";
+        node.setAttribute("image", icon);
+      }
+      if (accel) {
+        node.setAttribute("acceltext", keys(accel));
+      }
+      node.disabled = disabled;
+      node.addEventListener("command", handler);
+      popup.appendChild(node);
+      return node;
+    };
+    const sep = () => popup.appendChild(doc.createXULElement("menuseparator"));
+    const notesOn = Services.prefs.getBoolPref("skein.ui.notes", true);
+    const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+    if (Services.prefs.getBoolPref("skein.ui.homeButton", true) && !isPrivate) {
+      item("skein-more-home", "Home", ICON_BASE + "house.svg", () => SkeinFocus.goHome(win));
+    }
+    if (notesOn) {
+      item("skein-more-notes", "Notes and tasks", ICON_BASE + "notebook-pen.svg", () => win.SkeinNotesPanel?.toggle(true), { accel: "Ctrl+Alt+N" });
+      const session = SkeinNotes.session;
+      if (session) {
+        const left = Math.max(1, Math.ceil((session.endsAt - Date.now()) / 60000));
+        item("skein-more-focus", `Stop focus (${left} min left)`, ICON_BASE + "hourglass.svg", () => SkeinNotes.stopSession());
+      } else {
+        item("skein-more-focus", "Start focus, 25 min", ICON_BASE + "hourglass.svg", () =>
+          SkeinNotes.startSession(25, isPrivate ? "" : this.activeSpace(win)?.id || "")
+        );
+      }
+    }
+    item("skein-more-shortcuts", "Keyboard shortcuts", "chrome://browser/content/skein/keyboard.svg", () => win.SkeinShortcuts?.toggle(true), {
+      accel: "Ctrl+Alt+K",
+    });
+    sep();
+    item("skein-more-private", "Private browsing", "", () => SkeinFocus.togglePrivate(win), {
+      type: "checkbox",
+      checked: isPrivate,
+      accel: isPrivate ? "" : "Ctrl+Shift+P",
+    });
+    item("skein-more-compact", "Compact mode", "", () => Services.prefs.setBoolPref("skein.focus.compact", !Services.prefs.getBoolPref("skein.focus.compact", false)), {
+      type: "checkbox",
+      checked: Services.prefs.getBoolPref("skein.focus.compact", false),
+      accel: "Ctrl+Alt+C",
+    });
+    if (!isPrivate && this._windows.get(win)) {
+      sep();
+      item("skein-more-edit-space", `Edit “${this.activeSpace(win).name}”…`, ICON_BASE + "palette.svg", () => this.openEditor(win, this.activeSpace(win).id));
+      item("skein-more-new-space", "New space…", "chrome://global/skin/icons/plus.svg", () => this.promptNewSpace(win));
+    }
+    sep();
+    item("skein-more-settings", "Skein settings", "chrome://global/skin/icons/settings.svg", () => win.switchToTabHavingURI("about:skein", true));
+    popup.addEventListener("popuphidden", event => {
+      if (event.target === popup) {
+        popup.remove();
+        anchor.removeAttribute("open");
+      }
+    });
+    doc.getElementById("mainPopupSet").appendChild(popup);
+    anchor.setAttribute("open", "true");
+    popup.openPopup(anchor, "before_start", 0, -4);
   },
 
   _render(win) {
@@ -583,12 +899,12 @@ export const SkeinSpaces = {
       button.setAttribute("label", showLabels ? space.name : [...space.name][0].toUpperCase());
       button.toggleAttribute("has-icon", !!space.icon);
       if (space.icon) {
-        button.setAttribute("image", SPACE_ICONS[space.icon].url);
+        button.setAttribute("image", iconUrl(space.icon));
       }
       button.setAttribute("aria-label", space.name);
       const bound = space.containerId ? lazy.ContextualIdentityService.getUserContextLabel(space.containerId) : "";
       button.setAttribute("tooltiptext", `${space.name}${bound ? ` (new tabs open in the “${bound}” container)` : ""}${index < 9 ? ` — space ${index + 1}` : ""}`);
-      button.style.setProperty("--skein-space-color", COLOR_VALUES[space.color]);
+      button.style.setProperty("--skein-space-color", colorValue(space.color));
       button.toggleAttribute("selected", space.id === active.id);
       button.setAttribute("aria-selected", space.id === active.id);
       button.toggleAttribute("show-label", showLabels);
@@ -731,17 +1047,32 @@ export const SkeinSpaces = {
     if (header.nextElementSibling !== sidebarMain) {
       container.insertBefore(header, sidebarMain);
     }
-    header.style.setProperty("--skein-space-color", COLOR_VALUES[active.color]);
+    header.style.setProperty("--skein-space-color", colorValue(active.color));
     header.toggleAttribute("has-icon", !!active.icon);
     const dot = header.querySelector(".skein-space-header-dot");
     if (active.icon) {
-      dot.setAttribute("src", SPACE_ICONS[active.icon].url);
+      dot.setAttribute("src", iconUrl(active.icon));
     } else {
       dot.removeAttribute("src");
     }
-    doc.documentElement.style.setProperty("--skein-space-tint", COLOR_VALUES[active.color]);
+    this._applyTheme(win, active);
     header.querySelector(".skein-space-header-name").setAttribute("value", active.name);
     header.setAttribute("tooltiptext", `${active.name}: click for space options`);
+  },
+
+  /** Paint the window with the space's theme (skein-browser.css, "Theming"). */
+  _applyTheme(win, space) {
+    const root = win.document.documentElement;
+    const theme = spaceTheme(space.theme);
+    root.style.setProperty("--skein-space-tint", colorValue(space.color));
+    if (theme.color2) {
+      root.style.setProperty("--skein-space-tint-2", colorValue(theme.color2));
+    } else {
+      root.style.removeProperty("--skein-space-tint-2");
+    }
+    root.style.setProperty("--skein-theme-amount", String(theme.amount / 100));
+    root.setAttribute("skein-theme", theme.style);
+    root.toggleAttribute("skein-grain", theme.grain);
   },
 
   _openSpaceMenu(win, anchor, space) {
@@ -749,79 +1080,41 @@ export const SkeinSpaces = {
     doc.getElementById("skein-space-menu")?.remove();
     const popup = doc.createXULElement("menupopup");
     popup.id = "skein-space-menu";
-    const add = (label, handler, disabled = false) => {
+    const add = (label, handler, { disabled = false, icon = "", id = "" } = {}) => {
       const item = doc.createXULElement("menuitem");
       item.setAttribute("label", label);
+      if (id) {
+        item.id = id;
+      }
+      if (icon) {
+        item.className = "menuitem-iconic";
+        item.setAttribute("image", icon);
+      }
       item.disabled = disabled;
       item.addEventListener("command", handler);
       popup.appendChild(item);
-    };
-    add("Rename…", () => {
-      const input = { value: space.name };
-      if (Services.prompt.prompt(win, "Rename space", "Name:", input, null, {})) {
-        this.updateSpace(space.id, { name: input.value });
-      }
-    });
-    const colors = doc.createXULElement("menu");
-    colors.setAttribute("label", "Color");
-    const colorPopup = doc.createXULElement("menupopup");
-    for (const color of SPACE_COLORS) {
-      const item = doc.createXULElement("menuitem");
-      item.setAttribute("label", color[0].toUpperCase() + color.slice(1));
-      item.setAttribute("type", "radio");
-      item.toggleAttribute("checked", space.color === color);
-      item.addEventListener("command", () => this.updateSpace(space.id, { color }));
-      colorPopup.appendChild(item);
-    }
-    colors.appendChild(colorPopup);
-    popup.appendChild(colors);
-
-    const icons = doc.createXULElement("menu");
-    icons.setAttribute("label", "Icon");
-    const iconPopup = doc.createXULElement("menupopup");
-    iconPopup.className = "skein-space-icon-menu";
-    const addIcon = (label, icon) => {
-      const item = doc.createXULElement("menuitem");
-      item.setAttribute("label", label);
-      item.setAttribute("type", "radio");
-      item.toggleAttribute("checked", space.icon === icon);
-      item.addEventListener("command", () => this.updateSpace(space.id, { icon }));
-      iconPopup.appendChild(item);
       return item;
     };
-    addIcon("Colour dot", "");
-    iconPopup.appendChild(doc.createXULElement("menuseparator"));
-    for (const [id, { label, url }] of Object.entries(SPACE_ICONS)) {
-      const item = addIcon(label, id);
-      item.classList.add("menuitem-iconic");
-      item.setAttribute("image", url);
-    }
-    icons.appendChild(iconPopup);
-    popup.appendChild(icons);
-
-    const containers = doc.createXULElement("menu");
-    containers.setAttribute("label", "Open new tabs in container");
-    const containerPopup = doc.createXULElement("menupopup");
-    const addContainer = (label, id) => {
-      const item = doc.createXULElement("menuitem");
-      item.setAttribute("label", label);
+    // The header is the space switcher: every space, then this one's options.
+    const active = this.activeSpace(win);
+    this.spaces.forEach((s, index) => {
+      const item = add(s.name, () => this.switchTo(win, s.id), { icon: iconUrl(s.icon) || "" });
+      item.classList.add("skein-space-menu-space", "menuitem-iconic");
+      item.toggleAttribute("checked", s.id === active?.id);
       item.setAttribute("type", "radio");
-      item.toggleAttribute("checked", space.containerId === id);
-      item.addEventListener("command", () => this.updateSpace(space.id, { containerId: id }));
-      containerPopup.appendChild(item);
-    };
-    addContainer("No container", 0);
-    for (const identity of lazy.ContextualIdentityService.getPublicIdentities()) {
-      addContainer(lazy.ContextualIdentityService.getUserContextLabel(identity.userContextId), identity.userContextId);
-    }
-    containers.appendChild(containerPopup);
-    popup.appendChild(containers);
-
+      item.style.setProperty("--skein-space-color", colorValue(s.color));
+      if (index < 9) {
+        item.setAttribute("acceltext", Services.appinfo.OS === "Darwin" ? `⌃⌥${index + 1}` : `Ctrl+Alt+${index + 1}`);
+      }
+    });
     popup.appendChild(doc.createXULElement("menuseparator"));
-    add("Delete space", () => this.deleteSpace(space.id), this.spaces.length <= 1);
-    if (Services.prefs.getBoolPref("skein.ui.notes", true) && space.id === this.activeSpace(win)?.id) {
-      add("Notes and tasks", () => win.SkeinNotesPanel?.toggle(true));
+    add(`Edit “${space.name}”…`, () => this.openEditor(win, space.id), { id: "skein-space-menu-edit", icon: ICON_BASE + "palette.svg" });
+    add("New space…", () => this.promptNewSpace(win), { icon: "chrome://global/skin/icons/plus.svg" });
+    if (Services.prefs.getBoolPref("skein.ui.notes", true) && space.id === active?.id) {
+      add("Notes and tasks", () => win.SkeinNotesPanel?.toggle(true), { icon: ICON_BASE + "notebook-pen.svg" });
     }
+    popup.appendChild(doc.createXULElement("menuseparator"));
+    add("Delete space", () => this.deleteSpace(space.id), { disabled: this.spaces.length <= 1, icon: "chrome://global/skin/icons/delete.svg" });
     add("Manage spaces…", () => win.switchToTabHavingURI("about:skein#spaces", true));
     popup.addEventListener("popuphidden", event => {
       if (event.target === popup) {
@@ -830,6 +1123,16 @@ export const SkeinSpaces = {
     });
     doc.getElementById("mainPopupSet").appendChild(popup);
     popup.openPopup(anchor, "after_start");
+  },
+
+  /** New space: the editor, empty. */
+  promptNewSpace(win) {
+    this.openEditor(win, null);
+  },
+
+  openEditor(win, id) {
+    const { SkeinSpaceEditor } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaceEditor.sys.mjs");
+    SkeinSpaceEditor.open(win, id);
   },
 
   _installTabMenu(win) {
@@ -849,13 +1152,44 @@ export const SkeinSpaces = {
     } else {
       tabMenu.appendChild(menu);
     }
+    // Essentials and pins (see "essentials, pins" above).
+    const mk = (id, label, handler) => {
+      const item = doc.createXULElement("menuitem");
+      item.id = id;
+      item.setAttribute("label", label);
+      item.addEventListener("command", () => handler(win.TabContextMenu?.contextTab));
+      return item;
+    };
+    const targets = tab => (tab?.multiselected ? win.gBrowser.selectedTabs : tab ? [tab] : []);
+    const addEssential = mk("skein-context-add-essential", "Add to Essentials", tab => this.setEssential(win, targets(tab), true));
+    const removeEssential = mk("skein-context-remove-essential", "Remove from Essentials", tab => this.setEssential(win, targets(tab), false));
+    const resetPin = mk("skein-context-reset-pin", "Reset pinned tab", tab => this.resetPinned(win, tab));
+    const pinAnchor = doc.getElementById("context_unpinSelectedTabs") || doc.getElementById("context_unpinTab");
+    if (pinAnchor) {
+      pinAnchor.after(addEssential, removeEssential, resetPin);
+    } else {
+      tabMenu.append(addEssential, removeEssential, resetPin);
+    }
     tabMenu.addEventListener("popupshowing", event => {
       if (event.target !== tabMenu) {
         return;
       }
       const contextTab = win.TabContextMenu?.contextTab;
       const state = this._windows.get(win);
-      menu.hidden = !state || !contextTab || this.spaces.length < 2;
+      const essential = this.isEssential(contextTab);
+      addEssential.hidden = !state || !contextTab || essential || contextTab.hasAttribute("skein-empty");
+      removeEssential.hidden = !state || !essential;
+      resetPin.hidden = !state || !contextTab?.pinned || essential || !this._pinnedUrl(contextTab);
+      // An Essential leaves only through "Remove from Essentials".
+      if (state && essential) {
+        for (const id of ["context_unpinTab", "context_unpinSelectedTabs"]) {
+          const node = doc.getElementById(id);
+          if (node) {
+            node.hidden = true;
+          }
+        }
+      }
+      menu.hidden = !state || !contextTab || this.spaces.length < 2 || essential;
       if (menu.hidden) {
         return;
       }
