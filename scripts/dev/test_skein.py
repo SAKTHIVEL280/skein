@@ -1080,7 +1080,7 @@ def main():
         check("focus: nothing (Spaces included) is pushed into the >> overflow menu", "skein-spaces-widget" not in r, str(r))
         b.chrome("Services.prefs.setBoolPref('skein.focus.compact', true)")
         time.sleep(1.2)
-        r = b.chrome("let e = document.getElementById('sidebar-container'), c = e.getBoundingClientRect(); return [Math.round(e.hasAttribute('sidebar-positionend') ? c.left : c.right), getComputedStyle(gURLBar).opacity]")
+        r = b.chrome("let e = document.getElementById('sidebar-container'), c = e.getBoundingClientRect(), u = gURLBar.getBoundingClientRect(); return [Math.round(e.hasAttribute('sidebar-positionend') ? c.left : c.right), u.right <= 8 || u.left >= innerWidth - 8 ? '0' : 'on screen']")
         b.chrome("Services.prefs.setBoolPref('skein.focus.compact', false)")
         check("focus: compact mode slides the whole sidebar, toolbar included, off screen", (r[0] <= 8 or r[0] >= 1272) and r[1] == "0", str(r))
         b.chrome("Services.prefs.setStringPref('sidebar.visibility', 'expand-on-hover')")
@@ -1228,6 +1228,67 @@ def main():
             }, 400);
           }, 500);""")
         check("spaces: the editor makes a space with an icon, colour and theme", r["created"] and r["icons"] > 100 and r["swatches"] >= 28 and r["icon"] == "flask-conical" and r["color"] == "violet" and r["theme"] == "vivid" and r["closed"], str(r))
+
+        # ------------------------- sidebar address field, Firefox's own panels
+        r = b.chrome("""
+          const full = "https://www.example.com/some/path?q=1";
+          gURLBar.blur(); gBrowser.selectedBrowser.focus();
+          const rest = gURLBar._trimValue(full);
+          gURLBar.focus();
+          const editing = gURLBar._trimValue(full);
+          gURLBar.blur(); gBrowser.selectedBrowser.focus();
+          const copy = document.getElementById("skein-copy-url-button");
+          const u = gURLBar.getBoundingClientRect(), side = document.getElementById("sidebar-container").getBoundingClientRect();
+          return { rest, editing, copy: !!copy, inSidebar: u.left >= side.left && u.right <= side.right && u.height >= 30 };""")
+        check("sidebar: the address field sits in the sidebar showing only the site, the whole address while editing (Zen)", r["rest"] == "example.com" and r["editing"].startswith("www.example.com/some/path") and r["copy"] and r["inSidebar"], str(r))
+        r = b.chrome("""
+          return { menubar: getComputedStyle(document.getElementById("toolbar-menubar")).display,
+            altKey: Services.prefs.getBoolPref("ui.key.menuAccessKeyFocuses"),
+            foldKey: document.getElementById("toggleSidebarKb")?.getAttribute("disabled") };""")
+        check("shortcuts: Alt never brings up Firefox's menu bar, Ctrl+Alt+Z no longer folds the sidebar", r["menubar"] == "none" and r["altKey"] is False and r["foldKey"] == "true", str(r))
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          const box = () => { const e = document.getElementById("sidebar-box"), c = getComputedStyle(e), r = e.getBoundingClientRect(); return { radius: parseFloat(c.borderTopLeftRadius), shadow: c.boxShadow !== "none", top: Math.round(r.top) }; };
+          SidebarController.show("viewBookmarksSidebar").then(() => setTimeout(() => {
+            const panel = box(); SidebarController.hide();
+            const bar = document.getElementById("PersonalToolbar");
+            setToolbarVisibility(bar, true, false);
+            setTimeout(() => {
+              const r = e => e.getBoundingClientRect();
+              const b = r(bar), card = r(document.getElementById("tabbrowser-tabbox")), side = r(document.getElementById("sidebar-container"));
+              const hit = document.elementFromPoint(b.left + 40, b.top + b.height / 2);
+              const out = { panel, barLeft: Math.round(b.left), cardLeft: Math.round(card.left), barBottom: Math.round(b.bottom), cardTop: Math.round(card.top), sideTop: Math.round(side.top), hitBar: bar.contains(hit) };
+              setToolbarVisibility(bar, false, false);
+              setTimeout(() => { out.cardBack = Math.round(r(document.getElementById("tabbrowser-tabbox")).top); resolve(out); }, 500);
+            }, 600);
+          }, 400));""")
+        check("Ctrl+B/Ctrl+H open as a card beside the page; Ctrl+Shift+B puts the bookmarks bar above the page, not across the window", r["panel"]["radius"] > 0 and r["panel"]["shadow"] and r["panel"]["top"] >= 4 and r["barLeft"] == r["cardLeft"] and r["cardTop"] > r["barBottom"] and r["sideTop"] == 0 and r["hitBar"] and r["cardBack"] <= 12, str(r))
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          const SP = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs").SkeinSpaces;
+          const open = n => gBrowser.addTab("data:text/html,<title>" + n + "</title>", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          const e1 = open("E1"), e2 = open("E2"), p1 = open("P1");
+          SP.setEssential(window, [e1, e2], true); gBrowser.pinTab(p1);
+          setTimeout(() => {
+            const out = { p1Pin: p1.pinned && !SP.isEssential(p1) };
+            gBrowser.removeTabs([e2]);
+            out.bulkCloseKeeps = e2.isConnected && SP.isEssential(e2);
+            gBrowser.moveTabTo(p1, { tabIndex: 0 });
+            setTimeout(() => {
+              out.pinDroppedOnTiles = SP.isEssential(p1);
+              const p2 = open("P2"); gBrowser.pinTab(p2);
+              setTimeout(() => {
+                gBrowser.moveTabTo(e1, { tabIndex: p2._tPos });
+                setTimeout(() => {
+                  out.essDroppedOnPins = e1.pinned && !SP.isEssential(e1) && e1.checkVisibility();
+                  for (const t of [e1, e2, p1, p2]) { if (SP.isEssential(t)) SP.setEssential(window, [t], false); else if (t.pinned) gBrowser.unpinTab(t); }
+                  for (const t of [e1, e2, p1, p2]) gBrowser.removeTab(t, { animate: false });
+                  resolve(out);
+                }, 300);
+              }, 300);
+            }, 300);
+          }, 300);""")
+        check("essentials: bulk close keeps them; dropping a pin among the tiles makes it an Essential, and an Essential among the pins makes it a pin", r["p1Pin"] and r["bulkCloseKeeps"] and r["pinDroppedOnTiles"] and r["essDroppedOnPins"], str(r))
 
         # ---------------------------------- customization: agent experience
         from importlib import import_module  # noqa: F401

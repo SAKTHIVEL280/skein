@@ -491,12 +491,15 @@ tab-group[skein-space-hidden] {
     z-index: 2;
   }
 
-  /* Unfocused, the address field is not a search box: just the padlock and
-   * the site, as quiet text. Click it (or Ctrl+L / Ctrl+T) to search. */
+  /* At rest the address field is Zen's single-toolbar field: a soft
+   * rounded control with the padlock and the site (skein.ui.urlDomainOnly),
+   * and a copy button on hover. Click it (or Ctrl+L / Ctrl+T) and it floats
+   * over the page with the whole address. Adapted from Zen Browser
+   * (MPL-2.0), src/zen/common/styles/zen-omnibox.css. */
   #urlbar:not([breakout-extend], [focused]) {
-    --urlbar-height: 30px;
-    --urlbar-min-height: 30px;
-    font-size: 12px;
+    --urlbar-height: 34px;
+    --urlbar-min-height: 34px;
+    font-size: 13px;
     cursor: default;
 
     --toolbar-field-background-color: var(--skein-field-bg, light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07)));
@@ -504,6 +507,20 @@ tab-group[skein-space-hidden] {
 
     .urlbar-background {
       box-shadow: none;
+      border-radius: 10px;
+      transition: background-color calc(var(--skein-motion, 1) * 120ms) ease;
+    }
+
+    .urlbar-input-box {
+      font-weight: 500;
+    }
+
+    .urlbar-input {
+      cursor: default;
+
+      &::placeholder {
+        text-overflow: ellipsis;
+      }
     }
 
     &:hover {
@@ -512,6 +529,17 @@ tab-group[skein-space-hidden] {
 
     :is(#page-action-buttons, .urlbar-go-button, #urlbar-searchmode-switcher, .searchmode-switcher) {
       display: none !important;
+    }
+
+    #skein-copy-url-button:not([disabled]) {
+      display: flex;
+      opacity: 0;
+      transition: opacity calc(var(--skein-motion, 1) * 120ms) ease;
+    }
+
+    &:hover #skein-copy-url-button:not([disabled]),
+    #skein-copy-url-button[copied] {
+      opacity: 1;
     }
   }
 
@@ -548,7 +576,7 @@ tab-group[skein-space-hidden] {
     margin-top: var(--skein-zen-gap, 8px);
   }
 
-  #navigator-toolbox:not(:has(#PersonalToolbar:not([collapsed="true"]))) {
+  #navigator-toolbox:not(:has(#PersonalToolbar:not([collapsed]))) {
     display: none;
   }
 }
@@ -2068,6 +2096,92 @@ tab-group[skein-space-hidden] {
 #skein-space-header,
 #skein-space-header > * {
   cursor: pointer;
+}
+
+#skein-copy-url-button {
+  display: none;
+  list-style-image: url("chrome://browser/content/skein/icons/copy.svg");
+
+  > .urlbar-icon {
+    width: 14px;
+    height: 14px;
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
+    fill-opacity: 0.8;
+  }
+
+  &[copied] {
+    list-style-image: url("chrome://browser/content/skein/icons/check.svg");
+  }
+}
+
+/* The field is taller than the old quiet line: make room under the buttons. */
+@media -moz-pref("skein.ui.sidebarUrlbar") {
+  :root[skein-sidebar-toolbar] #nav-bar {
+    padding-bottom: 42px;
+  }
+}
+
+@media -moz-pref("skein.ui.zen") {
+  /* Firefox's menu bar never shows (Alt, F10, the toolbar menu), as in Zen
+   * (src/zen/common/styles/zen-sidebar.css): everything it holds is in the
+   * ⋯ menu and the shortcuts. */
+  #toolbar-menubar {
+    display: none !important;
+  }
+
+  :root[skein-sidebar-toolbar] {
+    /* Bookmarks and history (Ctrl+B, Ctrl+H) open as a card beside the page,
+     * not as a bare column: Zen's zen-sidebar.css (MPL-2.0). */
+    #sidebar-box {
+      margin-block: var(--skein-zen-gap, 8px);
+      border: none !important;
+      border-radius: var(--skein-zen-radius, 10px);
+      overflow: hidden;
+      box-shadow: var(--skein-ui-shadow);
+      background-color: var(--skein-ui-surface);
+    }
+
+    #sidebar-splitter {
+      opacity: 0;
+      border: none !important;
+      background: transparent !important;
+      min-width: var(--skein-zen-gap, 8px);
+    }
+
+    /* The bookmarks bar (Ctrl+Shift+B, layout toolbar.bookmarksBar) sits
+     * above the page, in the page's column, as in Zen's app-content toolbar;
+     * the sidebar keeps the window's full height. */
+    &:not([skein-compact]) {
+      #PersonalToolbar:not([collapsed]) {
+        position: fixed;
+        top: calc(var(--skein-browser-y, 0px) + var(--skein-zen-gap, 8px));
+        left: var(--skein-card-x, 0px);
+        width: var(--skein-card-w, 100vw);
+        min-height: 30px;
+        padding-inline: 4px;
+        z-index: 3;
+        background: transparent !important;
+        border: none !important;
+      }
+
+      &:has(#PersonalToolbar:not([collapsed])) {
+        #tabbrowser-tabbox {
+          margin-top: calc(var(--skein-zen-gap, 8px) + 34px) !important;
+        }
+
+        /* Above the frame paint of #browser, which comes later. */
+        #navigator-toolbox {
+          z-index: 3;
+        }
+
+        /* The top bar's hover zone stops above the bookmarks bar. */
+        #skein-topbar::after {
+          height: max(0px, calc(var(--skein-browser-y, 0px) + var(--skein-zen-gap, 8px) - 6px));
+        }
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------------------

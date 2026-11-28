@@ -106,7 +106,8 @@ Skein's own interface switches, all settable from a skill:
 |---|---|---|---|
 | `skein.ui.zen` | true / false | true | Zen-style layout (sidebar, floating page card) |
 | `skein.ui.topSearchBar` | true / false | false | Put the address bar back in a classic top toolbar |
-| `skein.ui.sidebarUrlbar` | true / false | false | Show a quiet address line (padlock + site) in the sidebar |
+| `skein.ui.sidebarUrlbar` | true / false | true | The address field at the top of the sidebar (Zen's single toolbar); clicking it floats it over the page with the whole address, a copy button shows on hover |
+| `skein.ui.urlDomainOnly` | true / false | true | The sidebar's address field shows only the site at rest (https pages) |
 | `skein.ui.topBar` | true / false | true | Turns the top bar on or off: the thin bar with the sidebar toggle and the window buttons (far right) that drops down when the pointer reaches the top edge. It does not pin the bar |
 | `skein.ui.topBarPinned` | true / false | false | Keep the top bar on screen all the time instead of dropping down on demand |
 | `skein.ui.topBarJoin` | true / false | true | Top bar and sidebar as one shape with curved inner corners, or a separate rounded bar |

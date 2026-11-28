@@ -358,6 +358,7 @@ export const ALLOWED_PREFS = {
   "skein.ui.topBarJoin": "boolean",
   "skein.ui.edgeReveal": "boolean",
   "skein.ui.sidebarUrlbar": "boolean",
+  "skein.ui.urlDomainOnly": "boolean",
   "skein.ui.tabCloseButton": ["hover", "always", "never"],
   "skein.ui.newTabTop": "boolean",
   "skein.ui.sidebarTools": "boolean",

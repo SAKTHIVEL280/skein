@@ -63,11 +63,15 @@ Reproduce it: `python3 scripts/dev/demo.py`.
 ## Focus features
 
 - Zen-style layout: vertical tabs in a sidebar, page in a floating card.
-  The sidebar has no search box or address field. Press `Ctrl+L`, `Ctrl+T`
-  or the + button and the real address bar floats over the page
-  (`skein.ui.sidebarUrlbar` adds a quiet padlock-and-site line back;
-  `skein.ui.topSearchBar` restores the classic top toolbar). A new window
-  opens on a calm empty page, not a "New Tab" entry.
+  As in Zen's single toolbar, the address field sits at the top of the
+  sidebar and shows just the site, with a copy button on hover. Click it,
+  or press `Ctrl+L`, `Ctrl+T` or +, and it floats over the page with the
+  whole address (`skein.ui.sidebarUrlbar` off hides it from the sidebar;
+  `skein.ui.topSearchBar` restores the classic top toolbar). Firefox's own
+  panels fit the layout: bookmarks and history (`Ctrl+B`, `Ctrl+H`) open as
+  a card beside the page, the bookmarks bar (`Ctrl+Shift+B`) sits above the
+  page, and the old menu bar never appears. A new window opens on a calm
+  empty page, not a "New Tab" entry.
 - Essentials and pins: Essentials are tiles at the top of the sidebar, shared
   by every space, and always fit without scrolling. Pinned tabs are rows under
   them, one set per space. Closing either unloads it instead of closing it;

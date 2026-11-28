@@ -37,6 +37,8 @@ const PREF_VERTICAL = "sidebar.verticalTabs";
 const PREF_SIDEBAR_TOOLS = "skein.ui.sidebarTools";
 const PREF_MEDIA = "skein.ui.mediaControls";
 const PREF_NOTES = "skein.ui.notes";
+const PREF_SIDEBAR_URLBAR = "skein.ui.sidebarUrlbar";
+const PREF_DOMAIN_ONLY = "skein.ui.urlDomainOnly";
 const NOTES_URL = "chrome://browser/content/skein/notes.html";
 const MEDIA_ATTRS = new Set(["label", "image", "muted", "soundplaying", "activemedia-blocked", "selected"]);
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
@@ -84,6 +86,8 @@ export const SkeinFocus = {
     this._initNotes(win);
     this._holdSidebar(win);
     this._initShortcuts(win);
+    this._initSidebarUrlbar(win);
+    this._initFirefoxKeys(win);
     this._initMotion(win);
     if (!Services.prefs.getBoolPref("skein.focus.toolbarOrder", false)) {
       Services.prefs.setBoolPref("skein.focus.toolbarOrder", true);
@@ -1108,6 +1112,111 @@ export const SkeinFocus = {
    * sidebar footer): every Skein shortcut, the everyday Firefox ones, and
    * whatever the user's skills bind. Built fresh each time it opens.
    */
+  /**
+   * The address field in the sidebar, like Zen's single toolbar: at rest it
+   * shows only the site (https pages), with a copy button on hover; focusing
+   * it (click, Ctrl+L) floats it over the page with the whole address.
+   * Adapted from Zen Browser (MPL-2.0): src/zen/urlbar/ZenUrlbarController.mjs
+   * (trimURL) and ZenSiteDataPanel.sys.mjs (copy URL button). Firefox keeps
+   * the full address in untrimmedValue, so copying and editing are unchanged.
+   */
+  _initSidebarUrlbar(win) {
+    const doc = win.document;
+    const urlbar = win.gURLBar;
+    if (!urlbar || typeof urlbar._trimValue !== "function") {
+      return;
+    }
+    const root = doc.documentElement;
+    const domainOnly = () =>
+      root.hasAttribute("skein-sidebar-toolbar") &&
+      Services.prefs.getBoolPref(PREF_SIDEBAR_URLBAR, true) &&
+      Services.prefs.getBoolPref(PREF_DOMAIN_ONLY, true);
+    const trim = urlbar._trimValue;
+    urlbar._trimValue = function (val) {
+      const trimmed = trim.call(this, val);
+      if (this.focused || this.hasAttribute("breakout-extend") || !val.startsWith("https://") || !domainOnly()) {
+        return trimmed;
+      }
+      try {
+        const host = Services.io.newURI(val).displayHostPort;
+        return host.startsWith("www.") ? host.slice(4) : host || trimmed;
+      } catch (e) {
+        return trimmed;
+      }
+    };
+    // Re-show the address in the form that fits: whole while editing, the
+    // site at rest. Only for an untouched page address, never typed text.
+    const refresh = () => {
+      if (urlbar.getAttribute("pageproxystate") === "valid" && !urlbar.valueIsTyped && !urlbar.searchMode) {
+        urlbar.setURI({ dueToTabSwitch: true, hideSearchTerms: true });
+      }
+    };
+    urlbar.inputField.addEventListener("focus", refresh);
+    urlbar.inputField.addEventListener("blur", () => win.setTimeout(refresh, 0));
+    const onPref = () => !urlbar.focused && refresh();
+    Services.prefs.addObserver(PREF_DOMAIN_ONLY, onPref);
+    Services.prefs.addObserver(PREF_SIDEBAR_URLBAR, onPref);
+    win.addEventListener("unload", () => {
+      Services.prefs.removeObserver(PREF_DOMAIN_ONLY, onPref);
+      Services.prefs.removeObserver(PREF_SIDEBAR_URLBAR, onPref);
+    }, { once: true });
+
+    const actions = doc.getElementById("page-action-buttons");
+    if (actions && !doc.getElementById("skein-copy-url-button")) {
+      const button = doc.createXULElement("hbox");
+      button.id = "skein-copy-url-button";
+      button.className = "urlbar-page-action";
+      button.setAttribute("role", "button");
+      button.setAttribute("tooltiptext", "Copy address");
+      const icon = doc.createXULElement("image");
+      icon.className = "urlbar-icon";
+      button.append(icon);
+      actions.after(button);
+      const canCopy = () => {
+        const uri = win.gBrowser.currentURI;
+        return !!uri && !win.isBlankPageURL(uri.spec) && !uri.spec.startsWith("chrome://browser/content/skein/");
+      };
+      const sync = () => button.toggleAttribute("disabled", !canCopy());
+      win.gBrowser.addProgressListener({
+        onLocationChange: sync,
+        QueryInterface: ChromeUtils.generateQI(["nsIWebProgressListener", "nsISupportsWeakReference"]),
+      });
+      win.gBrowser.tabContainer.addEventListener("TabSelect", sync);
+      sync();
+      let timer = 0;
+      button.addEventListener("mousedown", e => e.stopPropagation());
+      button.addEventListener("click", e => {
+        e.stopPropagation();
+        if (e.button !== 0 || !canCopy()) {
+          return;
+        }
+        Cc["@mozilla.org/widget/clipboardhelper;1"]
+          .getService(Ci.nsIClipboardHelper)
+          .copyString(win.gBrowser.currentURI.displaySpec);
+        button.setAttribute("copied", "");
+        button.setAttribute("tooltiptext", "Copied");
+        win.clearTimeout(timer);
+        timer = win.setTimeout(() => {
+          button.removeAttribute("copied");
+          button.setAttribute("tooltiptext", "Copy address");
+        }, 1400);
+      });
+    }
+  },
+
+  /**
+   * Firefox shortcuts whose panels do not fit Skein's layout. Ctrl+Alt+Z
+   * would fold Firefox's own sidebar into an icon strip under Skein's; Skein's
+   * sidebar is Ctrl+Alt+B. (Ctrl+B / Ctrl+H open as a card beside the page,
+   * Ctrl+Shift+B puts the bookmarks bar above the page, and the menu bar never
+   * shows, all in skein-browser.css.)
+   */
+  _initFirefoxKeys(win) {
+    for (const id of ["toggleSidebarKb"]) {
+      win.document.getElementById(id)?.setAttribute("disabled", "true");
+    }
+  },
+
   _initShortcuts(win) {
     const doc = win.document;
     const mac = lazy.AppConstants.platform === "macosx";

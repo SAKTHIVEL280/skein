@@ -10,7 +10,8 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 |---|---|---|
 | Vertical tabs in a sidebar | Firefox vertical tabs on by default, Zen styling | `sidebar.verticalTabs` |
 | Page as a floating card | Rounded content with Zen's shadow and 8px gap | `skein.ui.zen` |
-| No search bar in the sidebar | Only navigation buttons at the top of the sidebar; the real address bar floats on Ctrl+L / Ctrl+T / + | `skein.ui.sidebarUrlbar` (false), `skein.ui.topSearchBar` (false) |
+| Address field in the sidebar (single toolbar) | Under the navigation buttons: padlock and the site only (Zen's show-domain-only), copy button on hover; click / Ctrl+L / Ctrl+T / + floats it over the page with the whole address. Ported from Zen's zen-omnibox.css and ZenUrlbarController trimURL, without patching Firefox | `skein.ui.sidebarUrlbar`, `skein.ui.urlDomainOnly`, `skein.ui.topSearchBar` (false) |
+| Firefox panels in the layout | Bookmarks and history (Ctrl+B, Ctrl+H) as a rounded card beside the page; the bookmarks bar (Ctrl+Shift+B) above the page in the page's column; no menu bar (Alt, F10); Firefox's sidebar fold key (Ctrl+Alt+Z) off | — |
 | Empty start | A new window shows the empty page, no stray New Tab | — |
 | Floating address bar | Focusing the address field floats it centered over the page | — |
 | Menu and sidebar toggle at top left | ⋯ menu, then the sidebar button, which slides the sidebar out | sidebar button, `Ctrl+Alt+B` |
@@ -18,7 +19,7 @@ Each "done" item is covered by `scripts/dev/test_skein.py` unless noted.
 | Floating new-tab bar | `Ctrl+T` / + floats one focused bar with the caret in it (autofill, suggestions, default engine); the page dims; quick actions with their shortcuts (Home, Notes, Split view, New space, Compact, Private window, All shortcuts) and key hints sit under it; the pick opens in a new tab | `skein.focus.floatingNewTab` |
 | Private browsing | One application: private browsing is a toggle in the ⋯ menu, not a second app or Start-menu entry | ⋯ → Private browsing, `Ctrl+Shift+P` |
 | Search results like Firefox/Zen | User agent says `Firefox/<version>`, so Google serves its full page (speed test and other widgets) | patch 0005 |
-| Essentials | Tiles at the top of the sidebar, shared by every space; always fit, never scroll (the grid grows); selecting one never switches space; closing one unloads it; only "Remove from Essentials" takes it out | right-click → Add to Essentials |
+| Essentials | Tiles at the top of the sidebar, shared by every space; always fit, never scroll (the grid grows); selecting one never switches space; closing one (Ctrl+W, middle click, a bulk close) unloads it; only "Remove from Essentials" takes it out; drop a tab among the tiles to make it an Essential, drop an Essential among the pins to make it a pin | right-click → Add to Essentials, drag |
 | Pinned tabs | Full rows under the Essentials, one set per space; closing one unloads it; "Reset pinned tab" goes back to the pinned address; Unpin makes it an ordinary tab | right-click → Pin, `skein.tabs.keepPinnedOnClose` |
 | Close the last tab | Window stays open and shows an empty home page; no stray "New Tab" in the sidebar | `browser.tabs.closeWindowWithLastTab` (false) |
 | Recent-tab switching | Quick `Ctrl+Tab` flips to the last tab; hold to see all tabs | `browser.ctrlTab.sortByRecentlyUsed` |

@@ -115,7 +115,12 @@ pref("skein.focus.compact", false);
 pref("skein.focus.sidebarHidden", false);
 pref("skein.focus.floatingNewTab", true);
 pref("skein.ui.topBar", true);
-pref("skein.ui.sidebarUrlbar", false);
+// Zen's single toolbar: the address field sits in the sidebar showing the
+// site; it floats over the page when focused.
+pref("skein.ui.sidebarUrlbar", true);
+pref("skein.ui.urlDomainOnly", true);
+// Alt alone does not open Firefox's menu bar (never shown in Skein).
+pref("ui.key.menuAccessKeyFocuses", false);
 pref("skein.ui.tabCloseButton", "hover");
 pref("skein.ui.newTabTop", true);
 pref("skein.ui.sidebarTools", false);

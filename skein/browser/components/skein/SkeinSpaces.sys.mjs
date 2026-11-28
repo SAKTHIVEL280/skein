@@ -679,6 +679,13 @@ export const SkeinSpaces = {
             } catch (err) {}
           }
         }
+        // Dragged in among the Essential tiles: it is an Essential (Zen).
+        // "Pin Tab" adds after every pinned tab, so it stays a pin.
+        const tiles = gBrowser.tabs.filter(t => t !== tab && this.isEssential(t)).length;
+        if (!this.isEssential(tab) && tiles && tab._tPos < tiles) {
+          this.setEssential(win, [tab], true);
+          return;
+        }
         // A new pin belongs to the space it was pinned in.
         if (!this.isEssential(tab)) {
           this._setTabSpace(tab, this._tabSpace(win, tab));
@@ -688,6 +695,34 @@ export const SkeinSpaces = {
           }
         }
         this._syncVisibility(win);
+      }, 0);
+    });
+    // Reordering inside the pinned area: a pin dropped among the tiles
+    // becomes an Essential; an Essential dropped among the pins becomes a pin
+    // of the active space (Zen's two drop zones).
+    container.addEventListener("TabMove", e => {
+      const tab = e.target;
+      if (!tab.pinned || tab.closing) {
+        return;
+      }
+      win.setTimeout(() => {
+        if (!tab.pinned || tab.closing || !tab.isConnected) {
+          return;
+        }
+        const tiles = gBrowser.tabs.filter(t => t !== tab && this.isEssential(t)).length;
+        if (!this.isEssential(tab) && tiles && tab._tPos < tiles) {
+          this.setEssential(win, [tab], true);
+        } else if (this.isEssential(tab) && tab._tPos > tiles) {
+          tab.removeAttribute("skein-essential");
+          try {
+            lazy.SessionStore.deleteCustomTabValue(tab, ESSENTIAL_KEY);
+            if (!this._pinnedUrl(tab) && tab.linkedBrowser?.currentURI?.spec) {
+              lazy.SessionStore.setCustomTabValue(tab, PINNED_URL_KEY, tab.linkedBrowser.currentURI.spec);
+            }
+          } catch (err) {}
+          this._setTabSpace(tab, this._windows.get(win)?.active || this.spaces[0].id);
+          this._syncVisibility(win);
+        }
       }, 0);
     });
     container.addEventListener("TabUnpinned", e => {
@@ -704,12 +739,26 @@ export const SkeinSpaces = {
     });
     // Closing (Ctrl+W, the close button, middle click) keeps both kinds and
     // unloads them. "Close Tab" from the tab menu still closes for real.
+    // Bulk closes (Close Tab on a selection, Close Duplicate Tabs, an add-on)
+    // unload Essentials instead: they only leave through "Remove from
+    // Essentials". Pins in a bulk close do close.
     let bulk = 0;
     const removeTabs = gBrowser.removeTabs;
-    gBrowser.removeTabs = function (...args) {
+    gBrowser.removeTabs = function (tabs, ...rest) {
+      if (tabs && !win.closed && Services.prefs.getBoolPref("skein.tabs.keepPinnedOnClose", true)) {
+        const list = [...tabs];
+        const kept = list.filter(t => SkeinSpaces.isEssential(t) && !t.closing);
+        if (kept.length) {
+          kept.forEach(t => SkeinSpaces._unloadKept(win, t));
+          tabs = list.filter(t => !kept.includes(t));
+          if (!tabs.length) {
+            return undefined;
+          }
+        }
+      }
       bulk++;
       try {
-        return removeTabs.apply(this, args);
+        return removeTabs.call(this, tabs, ...rest);
       } finally {
         bulk--;
       }
@@ -1180,9 +1229,10 @@ export const SkeinSpaces = {
       addEssential.hidden = !state || !contextTab || essential || contextTab.hasAttribute("skein-empty");
       removeEssential.hidden = !state || !essential;
       resetPin.hidden = !state || !contextTab?.pinned || essential || !this._pinnedUrl(contextTab);
-      // An Essential leaves only through "Remove from Essentials".
+      // An Essential leaves only through "Remove from Essentials": no Unpin,
+      // and no Close (Unload Tab is there for freeing it).
       if (state && essential) {
-        for (const id of ["context_unpinTab", "context_unpinSelectedTabs"]) {
+        for (const id of ["context_unpinTab", "context_unpinSelectedTabs", "context_closeTab"]) {
           const node = doc.getElementById(id);
           if (node) {
             node.hidden = true;
