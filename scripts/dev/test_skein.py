@@ -1570,6 +1570,37 @@ def main():
         check("essentials (4.4): an unloaded Essential only dims slightly", r["dimSlight"], str(r))
         check("drag (4.1): drop zones show while a tab is dragged; dropping on Essentials makes it one", r["zonesShown"] and r["droppedEssential"], str(r))
         check("spaces (3.4): Copy to Space keeps the kind and only the target space shows the copy", r["copy"] and r["otherSees"], str(r))
+        # 4.6: a dragged Essential keeps its tile size through Firefox's own drag.
+        r = b.chrome("""
+          const { SkeinSpaces: SP } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          return (async () => {
+            const made = ["about:robots", "about:license", "about:logo"].map(u => gBrowser.addTrustedTab(u));
+            await wait(600);
+            SP.setEssential(window, made, true);
+            await wait(600);
+            const tile = made[1], r0 = tile.getBoundingClientRect();
+            const dt = new DataTransfer();
+            const ev = (type, target, x, y) => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y, screenX: x + window.screenX, screenY: y + window.screenY }));
+            ev("dragstart", tile, r0.left + 10, r0.top + 10);
+            const sizes = [];
+            for (let i = 1; i <= 8; i++) {
+              ev("dragover", gBrowser.tabContainer, r0.left + 10 + i * 20, r0.top + 10 + i * 6);
+              await wait(30);
+              const b = tile.getBoundingClientRect();
+              sizes.push([Math.round(b.width), Math.round(b.height)]);
+            }
+            const out = { moving: gBrowser.tabContainer.hasAttribute("movingtab"), w0: Math.round(r0.width), h0: Math.round(r0.height), sizes };
+            ev("dragend", tile, r0.left, r0.top);
+            await wait(300);
+            out.after = Math.round(tile.getBoundingClientRect().width);
+            SP.setEssential(window, made, false);
+            for (const t of made) gBrowser.removeTab(t, { animate: false });
+            out.ok = out.moving && sizes.every(([w, h]) => Math.abs(w - out.w0) <= 1 && Math.abs(h - out.h0) <= 1) && Math.abs(out.after - out.w0) <= 1;
+            return out;
+          })();
+        """)
+        check("essentials (4.6): a dragged Essential keeps its tile size the whole way", r["ok"], str(r))
         r = b.chrome(SP + """
           return (async () => {
             const P = Services.scriptSecurityManager.getSystemPrincipal();

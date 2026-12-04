@@ -1092,8 +1092,12 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* An Essential being dragged keeps its tile size. */
+/* An Essential being dragged keeps its tile size (4.6). Firefox lifts the
+ * dragged tab out of the grid (position: absolute); the tiles' own
+ * width: auto would then shrink or stretch it to its content. */
 #tabbrowser-tabs[orient="vertical"][movingtab] #pinned-tabs-container .tabbrowser-tab[skein-essential][dragtarget] {
+  width: var(--skein-drag-w, auto) !important;
+  min-width: var(--skein-drag-w, 0) !important;
   max-width: var(--skein-drag-w, none) !important;
 }
 
