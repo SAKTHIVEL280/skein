@@ -1323,6 +1323,48 @@ def main():
         """, [g["w0"]])
         r.update({"revealedAtEdge": g["onScreen"], "gripShown": g["shown"], "heldDuring": held, "end": end, "staysAfterRelease": stays, "tucksWhenAway": tucks})
         check("show on hover (12.6): reaching the edge reveals it, its inner edge resizes it (either side); it stays out while dragged and after release, then tucks away; contents fit; double-click resets; no grip in compact", r.get("revealedAtEdge") and r.get("staysAfterRelease") and r.get("tucksWhenAway") and r.get("fits") and r.get("gripShown") and abs(r.get("grew", 0) - 60) <= 2 and r.get("heldDuring") and r.get("released") and r.get("reset") and r.get("noGripInCompact"), str(r))
+        # 12.1, 1.2, 5 in every layout: Downloads reachable, the top bar's
+        # sidebar button only while the sidebar is hidden, the ∴ menu icon.
+        probe = """
+          const [resolve] = arguments;
+          const vis = el => { if (!el) return "missing"; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden" || r.width < 4 || r.height < 4) return "hidden"; const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return hit && (el === hit || el.contains(hit)) ? "visible" : "covered"; };
+          const bar = document.getElementById("skein-topbar");
+          bar.setAttribute("revealed", "");
+          setTimeout(() => {
+            const more = document.querySelector(".skein-footer-more");
+            const icon = getComputedStyle(more.querySelector(".toolbarbutton-icon") || more).listStyleImage;
+            const out = { downloads: vis(document.getElementById("downloads-button")), topToggle: vis(bar.querySelector(".skein-topbar-sidebar")), therefore: icon.includes("ui-therefore") };
+            bar.removeAttribute("revealed");
+            resolve(out);
+          }, 500);
+        """
+        lay = {}
+        for name, prefs_on in [("vertical", []), ("compact", ["skein.focus.compact"]), ("hover", ["skein.focus.sidebarHidden"])]:
+            for p_ in prefs_on:
+                b.chrome(f"Services.prefs.setBoolPref('{p_}', true)")
+            time.sleep(1.2)
+            lay[name] = b.chrome_async(probe)
+            if name == "hover":
+                lay["hoverPanel"] = b.chrome_async("""
+                  const [resolve] = arguments;
+                  DownloadsPanel.showPanel();
+                  setTimeout(() => {
+                    const p = document.getElementById("downloadsPanel"), btn = document.getElementById("downloads-button").getBoundingClientRect(), box = document.getElementById("sidebar-container").getBoundingClientRect();
+                    const out = { open: p.state === "open", sidebarOut: box.left >= -1 && box.right <= innerWidth + 1, nearButton: Math.abs(p.getBoundingClientRect().top - btn.bottom) < 60 };
+                    DownloadsPanel.hidePanel();
+                    setTimeout(() => { const b2 = document.getElementById("sidebar-container").getBoundingClientRect(); out.tucked = b2.right <= 10 || b2.left >= innerWidth - 10; resolve(out); }, 900);
+                  }, 900);
+                """)
+            for p_ in prefs_on:
+                b.chrome(f"Services.prefs.setBoolPref('{p_}', false)")
+        b.chrome("Services.prefs.setBoolPref('sidebar.verticalTabs', false)")
+        time.sleep(1.5)
+        lay["horizontal"] = b.chrome_async(probe)
+        b.chrome("Services.prefs.setBoolPref('sidebar.verticalTabs', true)")
+        time.sleep(1.2)
+        shown = [lay[k]["downloads"] == "visible" for k in ("vertical", "compact", "horizontal")]
+        check("downloads (12.1): the button is visible in vertical, compact and horizontal; with the sidebar hidden its panel brings the sidebar out, then it tucks away", all(shown) and lay["hoverPanel"]["open"] and lay["hoverPanel"]["sidebarOut"] and lay["hoverPanel"]["nearButton"] and lay["hoverPanel"]["tucked"], str(lay))
+        check("top bar (1.2) and footer (5): the sidebar button shows only while the sidebar is hidden; the ⋯ button is the ∴ icon in every layout", lay["hover"]["topToggle"] == "visible" and all(lay[k]["topToggle"] != "visible" for k in ("vertical", "compact", "horizontal")) and all(lay[k]["therefore"] for k in ("vertical", "compact", "hover", "horizontal")), str(lay))
         # Bug report 2, 12.7: compact is an icon strip that stays on screen.
         b.chrome("Services.prefs.setBoolPref('skein.focus.compact', true)")
         time.sleep(1.2)
