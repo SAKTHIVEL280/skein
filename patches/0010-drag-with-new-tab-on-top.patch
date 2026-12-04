@@ -1,0 +1,55 @@
+diff --git i/browser/components/tabbrowser/content/drag-and-drop.js w/browser/components/tabbrowser/content/drag-and-drop.js
+index 7101cb673e..b52520878f 100644
+--- i/browser/components/tabbrowser/content/drag-and-drop.js
++++ w/browser/components/tabbrowser/content/drag-and-drop.js
+@@ -1337,6 +1337,10 @@
+       let periphery = document.getElementById(
+         "tabbrowser-arrowscrollbox-periphery"
+       );
++      // Skein: the periphery (New Tab) can sit above the tabs
++      // (skein.ui.newTabTop); it then has no gap to fill below them.
++      let peripheryFirst =
++        this._tabbrowserTabs.verticalMode && periphery.screenY < tab.screenY;
+ 
+       if (isPinned && this._tabbrowserTabs.verticalMode) {
+         this._tabbrowserTabs.pinnedTabsContainer.setAttribute("dragActive", "");
+@@ -1456,6 +1460,7 @@
+ 
+       if (
+         !isPinned &&
++        !peripheryFirst &&
+         this._tabbrowserTabs.arrowScrollbox.hasAttribute("overflowing")
+       ) {
+         if (this._tabbrowserTabs.verticalMode) {
+@@ -1541,7 +1546,7 @@
+ 
+       // Handle the new tab button filling the space when the dragged tab
+       // position becomes absolute
+-      if (!this._tabbrowserTabs.overflowing && !isPinned) {
++      if (!this._tabbrowserTabs.overflowing && !isPinned && !peripheryFirst) {
+         if (this._tabbrowserTabs.verticalMode) {
+           periphery.style.top = `${rect.height}px`;
+         } else if (this._rtlMode) {
+@@ -2019,12 +2024,20 @@
+ 
+       // Constrain the range over which the moving tabs can move between the edge of the tabstrip and periphery.
+       // Add 1 to periphery so we don't overlap it.
++      // Skein: with the periphery above the tabs (skein.ui.newTabTop) the
++      // range runs from below it to the end of the tab strip.
++      let peripheryFirst =
++        !this._rtlMode && periphery[screenAxis] < startScreen;
+       let startBound = this._rtlMode
+         ? endEdge(periphery) + 1 - startScreen
+-        : this._tabbrowserTabs[screenAxis] - startScreen;
++        : peripheryFirst
++          ? endEdge(periphery) + 1 - startScreen
++          : this._tabbrowserTabs[screenAxis] - startScreen;
+       let endBound = this._rtlMode
+         ? endEdge(this._tabbrowserTabs) - endScreen
+-        : periphery[screenAxis] - 1 - endScreen;
++        : peripheryFirst
++          ? endEdge(this._tabbrowserTabs) - endScreen
++          : periphery[screenAxis] - 1 - endScreen;
+       translate = Math.min(Math.max(translate, startBound), endBound);
+ 
+       // Center the tab under the cursor if the tab is not under the cursor while dragging

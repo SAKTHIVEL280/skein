@@ -1953,6 +1953,52 @@ def main():
         """)
         check("folders (4.5): folders nest from the folder menu (Move into folder, New subfolder), each level steps in, no cycles, at most 4 deep", r.get("intoWork") and r["panelClosed"] and "N-Work" in r["choices"] and r["nestPapers"] and r["order"] == ["Work", "Research", "Papers", "Misc"] and r["depths"] == [0, 1, 2] and r["steps"] == [14, 14] and r["cycleRefused"] and r["subInPapers"] and r["depthCap"], str(r))
         check("folders (4.5): collapsing hides subfolders; a moved folder takes its subfolders; where a folder lands decides its parent; removing one lifts its subfolders; saved with the session", r.get("collapsedHides") and r["expandedShows"] and r["movedTogether"] and r["landedIn"] and r["landedOut"] and r["dragDeep"] and r["dragTop"] and r["promoted"] and r["saved"], str(r))
+        # Firefox's own drag and drop, driven with drag events: with New Tab
+        # above the tabs, a tab can be dragged down; a folder dropped between a
+        # folder and its first subfolder joins it, and below the last tab leaves.
+        r = b.chrome_async(SB_NEST + """
+          const [resolve] = arguments;
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          (async () => {
+            const out = {};
+            const made = [];
+            try {
+              const t = u => { const x = gBrowser.addTrustedTab(u); made.push(x); return x; };
+              const loose1 = t("about:robots");
+              const A = gBrowser.addTabGroup([t("about:license")], { label: "D-A" });
+              const C = gBrowser.addTabGroup([t("about:logo")], { label: "D-C" });
+              const B = gBrowser.addTabGroup([t("about:mozilla")], { label: "D-B" });
+              const loose2 = t("about:credits");
+              await wait(400);
+              SB.setFolderParent(window, C, A);
+              await wait(300);
+              const order = () => [...gBrowser.tabContainer.arrowScrollbox.children].filter(e => made.includes(e) || e.localName == "tab-group" && e.label.startsWith("D-")).map(e => e.localName == "tab-group" ? e.label : e === loose1 ? "t1" : "t2");
+              const drag = async (el, target, dy, dx) => {
+                const r0 = el.getBoundingClientRect(), rt = target.getBoundingClientRect();
+                const dt = new DataTransfer();
+                const ev = (type, node, x, y) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y, screenX: x + window.mozInnerScreenX, screenY: y + window.mozInnerScreenY }));
+                const x0 = r0.left + dx, y0 = r0.top + r0.height / 2, x = rt.left + dx, y = rt.top + dy;
+                ev("dragstart", el, x0, y0);
+                for (let i = 1; i <= 10; i++) { ev("dragover", gBrowser.tabContainer, x, y0 + (y - y0) * i / 10); await wait(40); }
+                ev("drop", gBrowser.tabContainer, x, y);
+                ev("dragend", el, x, y);
+                await wait(500);
+              };
+              await drag(loose1, loose2, loose2.getBoundingClientRect().height - 4, 40);
+              out.tabDown = order().at(-1) === "t1";
+              await drag(B.querySelector(".tab-group-label"), C.querySelector(".tab-group-label"), 4, 40);
+              out.dropIn = SB.folderParent(window, B) === A;
+              await drag(C.querySelector(".tab-group-label"), loose1, loose1.getBoundingClientRect().height - 4, 10);
+              out.dropOut = SB.folderParent(window, C) === null && order().at(-1) === "D-C";
+              out.order = order();
+            } catch (e) { out.error = String(e) + e.stack; }
+            for (const g of [...gBrowser.tabGroups].filter(g => g.label.startsWith("D-"))) gBrowser.removeTabGroup(g);
+            for (const x of made) if (x.isConnected) gBrowser.removeTab(x, { animate: false });
+            await wait(300);
+            resolve(out);
+          })();
+        """)
+        check("drag (4.5): with New Tab above the tabs a tab drags down; a folder dropped by a folder's subfolders joins it, below the last tab it leaves", r.get("tabDown") and r["dropIn"] and r["dropOut"], str(r))
 
         # ------------------------------------- private window (bug report 2, 6.3)
         r = b.chrome_async("""
