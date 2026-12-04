@@ -495,11 +495,20 @@ export const SkeinSpaces = {
     button.addEventListener("mousedown", e => e.stopPropagation());
     button.addEventListener("click", e => {
       e.stopPropagation();
-      if (e.button !== 0 || !tab.pinned) {
+      if (e.button !== 0) {
+        return;
+      }
+      // The outlined pin left behind for a moment pins it back.
+      if (!tab.pinned) {
+        if (tab.hasAttribute("skein-just-unpinned")) {
+          tab.removeAttribute("skein-just-unpinned");
+          this.makePin(win, tab);
+        }
         return;
       }
       tab.setAttribute("skein-just-unpinned", "");
-      win.setTimeout(() => tab.removeAttribute("skein-just-unpinned"), 1400);
+      win.clearTimeout(tab._skeinUnpinTimer);
+      tab._skeinUnpinTimer = win.setTimeout(() => tab.removeAttribute("skein-just-unpinned"), 2400);
       win.gBrowser.unpinTab(tab);
     });
   },

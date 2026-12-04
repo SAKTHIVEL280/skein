@@ -1098,8 +1098,10 @@ def main():
         check("compact: a 52px icon strip on screen, tab and header icons centred, no labels", r[0] == 52 and r[1] >= 0 and r[2] and r[3] and r[4] == "none", str(r))
         b.chrome("Services.prefs.setStringPref('sidebar.visibility', 'expand-on-hover')")
         time.sleep(1)
-        r = b.chrome("return [Services.prefs.getStringPref('sidebar.visibility'), Services.prefs.getBoolPref('skein.focus.sidebarHidden')]")
-        check("sidebar: Firefox's expand-on-hover is switched off and the sidebar stays visible", r == ["always-show", False], str(r))
+        r = b.chrome("return [Services.prefs.getStringPref('sidebar.visibility'), Services.prefs.getBoolPref('skein.focus.sidebarHidden'), gBrowser.tabContainer.hasAttribute('expanded'), Math.round(document.getElementById('sidebar-container').getBoundingClientRect().width) > 150, !document.documentElement.hasAttribute('sidebar-expand-on-hover')]")
+        # Bug report 2, 9.1: the sidebar must come back expanded, not stuck as a
+        # broken icon strip.
+        check("sidebar (9.1): Firefox's expand-on-hover is switched off and the sidebar stays visible and expanded", r == ["always-show", False, True, True, True], str(r))
         b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', true)")
         time.sleep(0.6)
         r = b.chrome("const c = document.getElementById('sidebar-container'); return [getComputedStyle(c, '::after').content, !!document.querySelector('#skein-topbar .skein-topbar-sidebar')]")
@@ -1304,6 +1306,115 @@ def main():
             }, 300);
           }, 300);""")
         check("essentials: bulk close keeps them; dropping a pin among the tiles makes it an Essential, and an Essential among the pins makes it a pin", r["p1Pin"] and r["bulkCloseKeeps"] and r["pinDroppedOnTiles"] and r["essDroppedOnPins"], str(r))
+
+        # ------------------- bug report 2, section 4: Essentials, pins, drops
+        r = b.chrome(SP + """
+          return (async () => {
+            const P = Services.scriptSecurityManager.getSystemPrincipal();
+            const wait = ms => new Promise(res => setTimeout(res, ms));
+            const R = el => el.getBoundingClientRect();
+            const e1 = gBrowser.addTab("about:logo", { triggeringPrincipal: P });
+            const e2 = gBrowser.addTab("about:robots", { triggeringPrincipal: P });
+            const p1 = gBrowser.addTab("about:mozilla", { triggeringPrincipal: P });
+            const t1 = gBrowser.addTab("about:license", { triggeringPrincipal: P });
+            SP.setEssential(window, [e1, e2], true);
+            gBrowser.pinTab(p1);
+            gBrowser.selectedTab = t1;
+            await wait(500);
+            const out = {};
+            // 4.1: the Essentials frame is measured around the tiles; the first
+            // pin carries the Pins divider, below the frame.
+            const pinned = document.getElementById("pinned-tabs-container");
+            const frameH = parseFloat(pinned.style.getPropertyValue("--skein-ess-frame-h"));
+            out.frame = frameH >= R(e1).height - 1 && document.documentElement.hasAttribute("skein-has-essentials");
+            out.divider = p1.hasAttribute("skein-first-pin") && getComputedStyle(p1.querySelector(".tab-stack"), "::before").content === '"Pins"' && R(p1).top - R(e1).bottom >= 20;
+            // 4.2: a filled pin at the end of the row; it unpins, the outline pins back.
+            const pin = p1.querySelector(".skein-pin-button");
+            out.pinShown = !!pin && getComputedStyle(pin).display !== "none" && getComputedStyle(pin).listStyleImage.includes("ui-pin-filled");
+            pin.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+            await wait(200);
+            out.unpinned = !p1.pinned && p1.hasAttribute("skein-just-unpinned") && getComputedStyle(pin).listStyleImage.includes("ui-pin.svg");
+            pin.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+            await wait(200);
+            out.repinned = p1.pinned && !SP.isEssential(p1);
+            // 4.2: the X on a pin unloads it and keeps it.
+            gBrowser.selectedTab = p1;
+            gBrowser.removeTab(p1, { isUserTriggered: true });
+            await wait(300);
+            out.closeKeeps = p1.isConnected && p1.pinned && !p1.selected;
+            // 4.4: an unloaded Essential only dims slightly.
+            gBrowser.discardBrowser(e2, true);
+            await wait(1200);
+            const icon = getComputedStyle(e2.querySelector(".tab-icon-image"));
+            out.dimSlight = parseFloat(icon.opacity) >= 0.6 && !icon.filter.includes("grayscale(1)") && !icon.filter.includes("grayscale(100%)");
+            // 4.1: drop zones while a tab is dragged.
+            const dt = new DataTransfer();
+            dt.mozSetDataAt("application/x-moz-tabbrowser-tab", t1, 0);
+            document.documentElement.setAttribute("skein-dragging-tab", "tab");
+            const zones = document.getElementById("skein-drop-zones");
+            out.zonesShown = getComputedStyle(zones).display !== "none" && zones.children.length === 2;
+            const ezone = zones.querySelector("[data-zone=essentials]");
+            const over = new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true });
+            ezone.dispatchEvent(over);
+            ezone.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+            await wait(200);
+            out.droppedEssential = over.defaultPrevented && SP.isEssential(t1) && !document.documentElement.hasAttribute("skein-dragging-tab");
+            // 3.4: Copy to Space makes the same kind in the other space; the
+            // new space has no Essentials of its own until then.
+            const home = SP.activeSpace(window).id;
+            const other = SP.createSpace("Copy target");
+            const copy = SP.copyKeptToSpace(window, e1, other.id);
+            await wait(200);
+            out.copy = !!copy && SP.isEssential(copy) && SP._tabSpace(window, copy) === other.id && SP._tabSpace(window, e1) === home && copy.hasAttribute("skein-space-hidden");
+            SP.switchTo(window, other.id);
+            await wait(200);
+            out.otherSees = getComputedStyle(copy).display !== "none" && getComputedStyle(e1).display === "none" && getComputedStyle(e2).display === "none";
+            SP.switchTo(window, home);
+            SP.deleteSpace(other.id);
+            for (const t of [e1, e2, p1, t1, copy]) { if (!t.isConnected) continue; if (SP.isEssential(t)) SP.setEssential(window, [t], false); else if (t.pinned) gBrowser.unpinTab(t); gBrowser.removeTab(t, { animate: false }); }
+            return out;
+          })();
+        """)
+        check("essentials (4.1): framed section, then a Pins divider below a clear gap", r["frame"] and r["divider"], str(r))
+        check("pins (4.2): a filled pin unpins, the outlined pin pins back, the X unloads and keeps the pin", r["pinShown"] and r["unpinned"] and r["repinned"] and r["closeKeeps"], str(r))
+        check("essentials (4.4): an unloaded Essential only dims slightly", r["dimSlight"], str(r))
+        check("drag (4.1): drop zones show while a tab is dragged; dropping on Essentials makes it one", r["zonesShown"] and r["droppedEssential"], str(r))
+        check("spaces (3.4): Copy to Space keeps the kind and only the target space shows the copy", r["copy"] and r["otherSees"], str(r))
+        r = b.chrome(SP + """
+          return (async () => {
+            const P = Services.scriptSecurityManager.getSystemPrincipal();
+            const wait = ms => new Promise(res => setTimeout(res, ms));
+            const e1 = gBrowser.addTab("about:logo", { triggeringPrincipal: P });
+            SP.setEssential(window, [e1], true);
+            Services.prefs.setBoolPref("skein.focus.compact", true);
+            await wait(900);
+            const btn = document.getElementById("skein-essentials-button");
+            const out = { button: getComputedStyle(btn).display !== "none", tilesHidden: getComputedStyle(e1).display === "none" };
+            btn.click();
+            await wait(600);
+            const panel = document.getElementById("skein-essentials-panel");
+            out.panel = panel.state === "open" && panel.querySelectorAll(".skein-ess-tile").length === 1;
+            panel.querySelector(".skein-ess-tile").click();
+            await wait(300);
+            out.selects = gBrowser.selectedTab === e1 && panel.state !== "open";
+            Services.prefs.setBoolPref("skein.focus.compact", false);
+            // 12.8 horizontal: the strip with the Essentials button and pins.
+            Services.prefs.setBoolPref("sidebar.verticalTabs", false);
+            await wait(900);
+            document.getElementById("sidebar-button").doCommand();
+            await wait(600);
+            const strip = document.getElementById("skein-strip");
+            out.strip = Services.prefs.getBoolPref("skein.ui.horizontalStrip") && getComputedStyle(strip).display !== "none" && getComputedStyle(strip.querySelector(".skein-essentials-button")).display !== "none";
+            out.noTopbar = getComputedStyle(document.getElementById("skein-topbar")).display === "none";
+            document.getElementById("sidebar-button").doCommand();
+            Services.prefs.setBoolPref("sidebar.verticalTabs", true);
+            await wait(900);
+            SP.setEssential(window, [e1], false); gBrowser.removeTab(e1, { animate: false });
+            return out;
+          })();
+        """)
+        check("compact (12.8): Essentials fold into the grid button; its panel lists them and selects one", r["button"] and r["tilesHidden"] and r["panel"] and r["selects"], str(r))
+        check("horizontal (2, 12.8): no hover top bar; the sidebar button opens the strip with the Essentials button", r["strip"] and r["noTopbar"], str(r))
 
         # ---------------------------------- customization: agent experience
         from importlib import import_module  # noqa: F401

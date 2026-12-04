@@ -175,11 +175,27 @@ export const SkeinFocus = {
       return;
     }
     const expanded = !Services.prefs.getBoolPref(PREF_COMPACT, false);
-    if (state.launcherExpanded !== expanded) {
+    const tabs = win.gBrowser?.tabContainer;
+    // Firefox can collapse its launcher on its own (expand-on-hover, the
+    // Ctrl+Alt+Z fold, a restored session). Whatever did it, the sidebar is
+    // put back to the mode the user chose: its state and the DOM both.
+    if (state.launcherExpanded !== expanded || (tabs && tabs.hasAttribute("expanded") !== expanded)) {
       state.launcherExpanded = expanded;
     }
     win.document.getElementById("sidebar-container")?.toggleAttribute("skein-collapsed", !expanded);
-    win._skeinAlignHeader?.();
+    if (tabs && !win._skeinLauncherGuard) {
+      win._skeinLauncherGuard = new win.MutationObserver(() => {
+        const want = !Services.prefs.getBoolPref(PREF_COMPACT, false);
+        if (tabs.hasAttribute("expanded") !== want && wantsSidebarToolbar() && !win._skeinLauncherQueued) {
+          win._skeinLauncherQueued = true;
+          win.setTimeout(() => {
+            win._skeinLauncherQueued = false;
+            this._syncLauncher(win);
+          }, 0);
+        }
+      });
+      win._skeinLauncherGuard.observe(tabs, { attributes: true, attributeFilter: ["expanded"] });
+    }
   },
 
   /**
@@ -214,6 +230,21 @@ export const SkeinFocus = {
     const convert = () => {
       if (Services.prefs.getBoolPref("skein.ui.zen", true) && Services.prefs.getStringPref("sidebar.visibility", "") === "expand-on-hover") {
         Services.prefs.setStringPref("sidebar.visibility", "always-show");
+        // Firefox collapsed its launcher on the way in and finishes switching
+        // the mode on asynchronously; undo both once it has settled.
+        for (const win of Services.wm.getEnumerator("navigator:browser")) {
+          for (const delay of [50, 400]) {
+            win.setTimeout(() => {
+              if (win.closed || Services.prefs.getStringPref("sidebar.visibility", "") === "expand-on-hover") {
+                return;
+              }
+              if (win.document.documentElement.hasAttribute("sidebar-expand-on-hover")) {
+                win.SidebarController?.toggleExpandOnHover(false);
+              }
+              this._syncLauncher(win);
+            }, delay);
+          }
+        }
       }
     };
     if (!this._watchingVisibility) {

@@ -38,6 +38,7 @@ export const SkeinSidebar = {
       return;
     }
     this._initEssentialsButton(win);
+    this._initEssentialsFrame(win);
     this._initDropZones(win);
     this._initStrip(win);
     this._initResizer(win);
@@ -147,6 +148,45 @@ export const SkeinSidebar = {
     const rtl = win.getComputedStyle(anchor).direction === "rtl";
     const end = doc.documentElement.hasAttribute("skein-sidebar-end");
     panel.openPopup(anchor, end !== rtl ? "start_before" : "end_before", 0, 0);
+  },
+
+  /* ------------------------------------------------------ essentials frame */
+
+  /** The Essentials are a framed section of their own. They share Firefox's
+   * pinned grid with the pins, so the frame's height is measured: from the
+   * grid's top to the bottom of the last Essential tile. */
+  _initEssentialsFrame(win) {
+    const doc = win.document;
+    const pinned = doc.getElementById("pinned-tabs-container");
+    if (!pinned) {
+      return;
+    }
+    let queued = false;
+    const measure = () => {
+      queued = false;
+      const tiles = this._essentials(win);
+      const last = tiles.at(-1);
+      const wrapper = pinned.shadowRoot?.querySelector("[part~='items-wrapper']");
+      if (!last || !wrapper || !doc.documentElement.hasAttribute("skein-sidebar-toolbar")) {
+        pinned.style.removeProperty("--skein-ess-frame-h");
+        return;
+      }
+      const top = wrapper.getBoundingClientRect().top;
+      const bottom = Math.max(...tiles.map(t => t.getBoundingClientRect().bottom));
+      const h = Math.round(bottom - top);
+      if (h > 0) {
+        pinned.style.setProperty("--skein-ess-frame-h", `${h}px`);
+      }
+    };
+    const queue = () => {
+      if (!queued) {
+        queued = true;
+        win.requestAnimationFrame(measure);
+      }
+    };
+    this._onTabsChanged(win, queue);
+    new win.ResizeObserver(queue).observe(pinned);
+    win.setTimeout(queue, 0);
   },
 
   /* ------------------------------------------------------------ drop zones */

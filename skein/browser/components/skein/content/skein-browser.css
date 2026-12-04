@@ -664,6 +664,11 @@ tab-group[skein-space-hidden] {
       background: none !important;
     }
 
+    > .toolbarbutton-text {
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
     &:hover {
       background-color: var(--skein-row-hover);
       opacity: 1;
@@ -743,7 +748,7 @@ tab-group[skein-space-hidden] {
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;
-    margin-block: 4px 0;
+    margin-block: 10px 0;
     --tab-min-height: var(--skein-row-h);
     --tab-block-margin: 0px;
 
@@ -761,6 +766,24 @@ tab-group[skein-space-hidden] {
       grid-auto-rows: auto;
       gap: 6px;
       padding: 0 var(--skein-edge) !important;
+    }
+
+    /* The Essentials' own section: a soft framed well behind the tiles. */
+    &::part(items-wrapper)::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      inset-inline: calc(var(--skein-edge) - 6px);
+      height: calc(var(--skein-ess-frame-h, 0px) + 12px);
+      border-radius: calc(var(--skein-tile-r) + 4px);
+      background: light-dark(rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.025));
+      box-shadow: inset 0 0 0 1px var(--skein-hairline);
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    :root:not([skein-has-essentials]) &::part(items-wrapper)::before {
+      display: none;
     }
 
     .tabbrowser-tab {
@@ -819,7 +842,7 @@ tab-group[skein-space-hidden] {
       > .tab-stack::before {
         content: "Pins";
         position: absolute;
-        inset-inline: calc(var(--skein-icon-inset) - 2px) 0;
+        inset-inline: var(--skein-icon-inset) 0;
         top: -24px;
         height: 16px;
         display: flex;
@@ -1202,6 +1225,11 @@ tab-group[skein-space-hidden] {
 
   #identity-box {
     margin: 0 !important;
+  }
+
+  #identity-icon-label,
+  #remote-control-box {
+    display: none !important;
   }
 }
 
@@ -1956,7 +1984,7 @@ tab-group[skein-space-hidden] {
 }
 
 /* A new, empty tab shows a plain plus instead of the Skein logo. */
-.tabbrowser-tab .tab-icon-image[src^="chrome://branding/"] {
+.tabbrowser-tab:is([skein-empty], [label="New Tab"]) .tab-icon-image[src^="chrome://branding/"] {
   content: url("chrome://global/skin/icons/plus.svg");
   -moz-context-properties: fill;
   fill: currentColor;
