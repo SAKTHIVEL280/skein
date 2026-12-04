@@ -435,6 +435,43 @@ test("widgets: scripts, remote markup and bad values are rejected", () => {
   reject({ id: "Bad Id", type: "text", text: "hi" }, "widgets-id");
 });
 
+test("home style: built-in widgets restyled and resized declaratively; later skills win", () => {
+  const files = {
+    "skein.json": JSON.stringify({ formatVersion: 1, enabled: ["glass", "warm"] }),
+    ...skill("glass", ["widgets"], {
+      "widgets.json": JSON.stringify({ style: { look: "glass", radius: 24, blur: 30, clock: { style: "analog", size: "large" } }, builtins: { tasks: { size: "wide", accent: "#f472b6" } } }),
+    }),
+    ...skill("warm", ["widgets"], {
+      "widgets.json": JSON.stringify({ style: { tint: "#ffd166", opacity: 0.8, font: "rounded", clock: { seconds: true } }, builtins: { tasks: { size: "small" }, focus: { accent: "#22c55e" } } }),
+    }),
+  };
+  const res = validateBundle(files);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.deepEqual(res.resolved.homeStyle, { look: "glass", radius: 24, blur: 30, clock: { style: "analog", size: "large", seconds: true }, tint: "#ffd166", opacity: 0.8, font: "rounded" });
+  assert.deepEqual(res.resolved.homeBuiltins, { tasks: { size: "small", accent: "#f472b6" }, focus: { accent: "#22c55e" } });
+});
+
+test("home style: anything outside the declared values is rejected", () => {
+  const reject = (obj, code) => {
+    const files = {
+      "skein.json": JSON.stringify({ formatVersion: 1, enabled: ["home"] }),
+      ...skill("home", ["widgets"], { "widgets.json": JSON.stringify(obj) }),
+    };
+    const res = validateBundle(files);
+    assert.equal(res.ok, false, `expected rejection: ${JSON.stringify(obj)}`);
+    assert.ok(res.errors.some(e => e.code === code), JSON.stringify(res.errors));
+  };
+  reject({ style: { look: "neon" } }, "widgets-style");
+  reject({ style: { css: ".card { display: none }" } }, "widgets-style");
+  reject({ style: { radius: 400 } }, "widgets-style");
+  reject({ style: { tint: "url(https://evil.example/x.png)" } }, "widgets-style");
+  reject({ style: { opacity: 0 } }, "widgets-style");
+  reject({ style: { clock: { style: "html" } } }, "widgets-style");
+  reject({ builtins: { urlbar: { size: "wide" } } }, "widgets-builtins");
+  reject({ builtins: { tasks: { position: "fixed" } } }, "widgets-builtins");
+  reject({ widgets: [], script: "alert(1)" }, "widgets-shape");
+});
+
 test("read-only --skein-active-* colours: readable, not settable", () => {
   ok(`.tab-background[selected] { background-color: color-mix(in oklab, var(--skein-active-accent) 18%, var(--skein-active-surface)); }`);
   const res = validateCss(`:root { --skein-active-frame: #000; }`);

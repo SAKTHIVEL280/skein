@@ -910,6 +910,16 @@ export const SkeinCustomization = {
     return (this._resolvedFor(name)?.widgets || []).map(w => ({ ...w }));
   },
 
+  /** Home's look and the built-in widgets' sizes from the skills (widgets.json). */
+  homeStyle(win, ...space) {
+    if (!this._appliedFiles || this.safeMode) {
+      return { style: {}, builtins: {} };
+    }
+    const name = space.length ? space[0] : lazy.SkeinSpaces.activeSpaceName(win);
+    const resolved = this._resolvedFor(name) || {};
+    return JSON.parse(JSON.stringify({ style: resolved.homeStyle || {}, builtins: resolved.homeBuiltins || {} }));
+  },
+
   /** Called by SkeinSpaces when a window switches space. */
   onSpaceChanged(win) {
     if (!this._initialized || !this._appliedFiles) {

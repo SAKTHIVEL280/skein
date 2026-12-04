@@ -50,6 +50,22 @@ export const WIDGET_TYPES = {
   quote: { text: "text", author: "short" },
 };
 const WIDGET_COMMON = new Set(["id", "type", "title", "size", "accent"]);
+
+/**
+ * How Home looks (widgets.json "style") and the built-in widgets' sizes and
+ * accents ("builtins"). Declarative values only: Skein maps them onto its own
+ * styles and picks a readable text colour for any tint, so a skill can
+ * restyle and resize every widget without CSS reaching the page.
+ */
+export const HOME_STYLE = {
+  look: ["glass", "solid", "minimal", "outline"],
+  font: ["system", "rounded", "serif", "mono"],
+  motion: ["lively", "calm", "off"],
+  clockStyle: ["playful", "digital", "minimal", "analog"],
+  clockSize: ["small", "medium", "large"],
+  clockFormat: ["auto", "12h", "24h"],
+  builtins: ["clock", "tasks", "note", "focus"],
+};
 const WIDGET_SIZES = ["small", "medium", "wide"];
 const WIDGET_LIMITS = { perSkill: 12, title: 80, text: 4000, short: 120, items: 50, item: 300, links: 24 };
 
@@ -1358,12 +1374,124 @@ function validateWidgetField(kind, value, where) {
   return `${where} is not supported.`;
 }
 
+const HEX = v => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
+
+function validateHomeStyle(style, errors) {
+  const out = {};
+  if (!isPlainObject(style)) {
+    errors.push({ code: "widgets-style", message: '"style" must be an object.' });
+    return out;
+  }
+  const bad = message => errors.push({ code: "widgets-style", message });
+  const oneOf = (key, list) => {
+    if (style[key] === undefined) {
+      return;
+    }
+    if (list.includes(style[key])) {
+      out[key] = style[key];
+    } else {
+      bad(`"style.${key}" must be one of ${list.join(", ")}.`);
+    }
+  };
+  const range = (key, min, max, integer) => {
+    if (style[key] === undefined) {
+      return;
+    }
+    const v = style[key];
+    if (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v))) {
+      out[key] = v;
+    } else {
+      bad(`"style.${key}" must be a${integer ? "n integer" : " number"} from ${min} to ${max}.`);
+    }
+  };
+  for (const key of Object.keys(style)) {
+    if (!["look", "radius", "blur", "tint", "opacity", "accent", "font", "motion", "clock"].includes(key)) {
+      bad(`"style.${key}" is not supported. Keys: look, radius, blur, tint, opacity, accent, font, motion, clock.`);
+    }
+  }
+  oneOf("look", HOME_STYLE.look);
+  oneOf("font", HOME_STYLE.font);
+  oneOf("motion", HOME_STYLE.motion);
+  range("radius", 0, 32, true);
+  range("blur", 0, 40, true);
+  range("opacity", 0.2, 1, false);
+  for (const key of ["tint", "accent"]) {
+    if (style[key] !== undefined) {
+      if (HEX(style[key])) {
+        out[key] = style[key].toLowerCase();
+      } else {
+        bad(`"style.${key}" must be a colour like "#3b82f6".`);
+      }
+    }
+  }
+  if (style.clock !== undefined) {
+    const c = style.clock;
+    if (!isPlainObject(c) || Object.keys(c).some(k => !["style", "size", "seconds", "format"].includes(k))) {
+      bad('"style.clock" must be an object with any of: style, size, seconds, format.');
+    } else {
+      out.clock = {};
+      const pick = (key, list) => {
+        if (c[key] === undefined) {
+          return;
+        }
+        if (list.includes(c[key])) {
+          out.clock[key] = c[key];
+        } else {
+          bad(`"style.clock.${key}" must be one of ${list.join(", ")}.`);
+        }
+      };
+      pick("style", HOME_STYLE.clockStyle);
+      pick("size", HOME_STYLE.clockSize);
+      pick("format", HOME_STYLE.clockFormat);
+      if (c.seconds !== undefined) {
+        if (typeof c.seconds === "boolean") {
+          out.clock.seconds = c.seconds;
+        } else {
+          bad('"style.clock.seconds" must be true or false.');
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function validateBuiltins(builtins, errors) {
+  const out = {};
+  if (!isPlainObject(builtins)) {
+    errors.push({ code: "widgets-builtins", message: '"builtins" must be an object.' });
+    return out;
+  }
+  for (const [name, v] of Object.entries(builtins)) {
+    if (!HOME_STYLE.builtins.includes(name)) {
+      errors.push({ code: "widgets-builtins", message: `"builtins.${name}" is not a built-in widget. Built-in: ${HOME_STYLE.builtins.join(", ")}.` });
+      continue;
+    }
+    if (!isPlainObject(v) || Object.keys(v).some(k => !["size", "accent"].includes(k))) {
+      errors.push({ code: "widgets-builtins", message: `"builtins.${name}" may only set "size" and "accent".` });
+      continue;
+    }
+    if (v.size !== undefined && !WIDGET_SIZES.includes(v.size)) {
+      errors.push({ code: "widgets-builtins", message: `"builtins.${name}.size" must be one of ${WIDGET_SIZES.join(", ")}.` });
+      continue;
+    }
+    if (v.accent !== undefined && !HEX(v.accent)) {
+      errors.push({ code: "widgets-builtins", message: `"builtins.${name}.accent" must be a colour like "#3b82f6".` });
+      continue;
+    }
+    out[name] = { ...v };
+  }
+  return out;
+}
+
 function validateWidgets(obj) {
   const errors = [];
   const widgets = [];
-  if (!isPlainObject(obj) || !Array.isArray(obj.widgets) || Object.keys(obj).some(k => k !== "widgets")) {
-    return { errors: [{ code: "widgets-shape", message: 'widgets.json must be {"widgets": [...]}.' }], widgets };
+  if (!isPlainObject(obj) || Object.keys(obj).some(k => !["widgets", "style", "builtins"].includes(k)) || (obj.widgets !== undefined && !Array.isArray(obj.widgets))) {
+    return { errors: [{ code: "widgets-shape", message: 'widgets.json must be {"widgets": [...], "style": {...}, "builtins": {...}} (each optional).' }], widgets };
   }
+  const style = obj.style === undefined ? null : validateHomeStyle(obj.style, errors);
+  const builtins = obj.builtins === undefined ? null : validateBuiltins(obj.builtins, errors);
+  obj = { widgets: obj.widgets || [] };
   if (obj.widgets.length > WIDGET_LIMITS.perSkill) {
     return { errors: [{ code: "widgets-shape", message: `At most ${WIDGET_LIMITS.perSkill} widgets per skill.` }], widgets };
   }
@@ -1414,7 +1542,7 @@ function validateWidgets(obj) {
     }
     widgets.push(JSON.parse(JSON.stringify(w)));
   }
-  return { errors, widgets };
+  return { errors, widgets, style, builtins };
 }
 
 function validateSkillManifest(obj, id) {
@@ -1477,8 +1605,8 @@ export function validateBundle(files, options = {}) {
   const map = files instanceof Map ? files : new Map(Object.entries(files));
   const errors = [];
   const warnings = [];
-  const resolved = { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], widgets: [], skills: {} };
-  const fail = () => ({ ok: false, errors, warnings, resolved: { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], widgets: [], skills: {} } });
+  const resolved = { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], widgets: [], homeStyle: {}, homeBuiltins: {}, skills: {} };
+  const fail = () => ({ ok: false, errors, warnings, resolved: { enabled: [], css: [], layout: {}, prefs: {}, keybindings: [], widgets: [], homeStyle: {}, homeBuiltins: {}, skills: {} } });
 
   for (const path of map.keys()) {
     if (path.includes("\\") || path.startsWith("/") || path.split("/").includes("..")) {
@@ -1654,6 +1782,17 @@ export function validateBundle(files, options = {}) {
         }
         resolved.widgets.push(...res.widgets.map(w => ({ ...w, skill: id })));
         skill.widgets = res.widgets;
+        // Later skills win, key by key.
+        if (res.style) {
+          const clock = { ...resolved.homeStyle.clock, ...res.style.clock };
+          Object.assign(resolved.homeStyle, res.style);
+          if (Object.keys(clock).length) {
+            resolved.homeStyle.clock = clock;
+          }
+        }
+        for (const [name, v] of Object.entries(res.builtins || {})) {
+          resolved.homeBuiltins[name] = { ...resolved.homeBuiltins[name], ...v };
+        }
       }
     }
     resolved.skills[id] = skill;

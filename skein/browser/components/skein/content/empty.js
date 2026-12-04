@@ -34,6 +34,9 @@ function pageSpace() {
 }
 let noteTimer = 0;
 let minuteTimer = 0;
+// Home's look and the built-in widgets' sizes, from skills (widgets.json).
+let homeClock = { style: "playful", size: "medium", seconds: false, format: "auto" };
+let homeBuiltins = {};
 let pendingNote = null;
 
 function flushNote() {
@@ -77,6 +80,7 @@ function card(id, title, { size = "medium", accent = "", from = "", onRemove, ki
   const node = el("article", { class: `card ${size}` }, head, ...body, el("span", { class: "resize", title: "Drag to resize", ariaHidden: "true" }));
   node.dataset.widget = id;
   node.dataset.kind = kind || id;
+  node.dataset.size = size;
   if (accent) {
     node.style.setProperty("--accent", accent);
   }
@@ -105,7 +109,16 @@ function tasksCard(tasks) {
       el(
         "li",
         {},
-        el("input", { type: "checkbox", class: "check", title: "Done", onchange: () => SkeinNotes.updateTask(spaceId, t.id, { done: true }) }),
+        el("input", {
+          type: "checkbox",
+          class: "check",
+          title: "Done",
+          onchange: e => {
+            // Tick, strike through, then let it go.
+            e.target.closest("li").classList.add("done");
+            setTimeout(() => SkeinNotes.updateTask(spaceId, t.id, { done: true }), document.documentElement.dataset.motion === "off" ? 0 : 420);
+          },
+        }),
         t.url ? el("a", { href: t.url, textContent: t.text, onclick: e => openLink(e, t.url) }) : el("span", { textContent: t.text })
       )
     )
@@ -130,12 +143,31 @@ function noteCard(note) {
   return card("note", "Note", { onRemove: () => Services.prefs.setBoolPref("skein.home.note", false) }, area);
 }
 
+function focusRing(session) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 44 44");
+  for (const cls of ["track", "fill"]) {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", 22);
+    c.setAttribute("cy", 22);
+    c.setAttribute("r", 19);
+    c.setAttribute("pathLength", 100);
+    c.setAttribute("class", cls);
+    svg.append(c);
+  }
+  const left = Math.max(0, session.endsAt - Date.now());
+  const ring = el("div", { class: "focus-ring" }, svg, el("span", { class: "focus-label" }, el("span", { class: "focus-left", textContent: `${Math.max(1, Math.ceil(left / 60000))}` }), el("span", { class: "muted", textContent: " min left" })));
+  ring.querySelector(".fill").style.strokeDasharray = `${Math.max(0.5, (1 - left / (session.minutes * 60_000)) * 100)} 100`;
+  return ring;
+}
+
 async function focusCard() {
   const today = await SkeinNotes.focusToday();
   const here = shared() ? Object.values(today).reduce((a, b) => a + b, 0) : today[spaceId] || 0;
   const session = SkeinNotes.session;
   const body = session
-    ? el("p", { class: "big", textContent: `${Math.max(1, Math.ceil((session.endsAt - Date.now()) / 60000))} min left` })
+    ? focusRing(session)
     : el("div", { class: "row" },
         el("button", { textContent: "Focus 25 min", onclick: () => SkeinNotes.startSession(25, shared() ? "" : spaceId) }),
         el("button", { textContent: "50 min", onclick: () => SkeinNotes.startSession(50, shared() ? "" : spaceId) }));
@@ -174,12 +206,91 @@ function countdown(date) {
   return days ? `${days} day${days === 1 ? "" : "s"}` : `${hours} hour${hours === 1 ? "" : "s"}`;
 }
 
+/*
+ * The clock. "playful" (the default): digits roll into place with a little
+ * overshoot, the colon breathes, a light sweeps along under the time once a
+ * minute and the sky icon follows the time of day. "digital", "minimal" and
+ * "analog" are the other looks a skill can pick (widgets.json style.clock).
+ */
 function clockCard() {
-  const time = el("p", { class: "clock-time", id: "clock" });
+  const style = homeClock.style;
+  const greeting = el("p", { class: "clock-greeting" }, el("span", { class: "sky", ariaHidden: "true" }), el("span", { id: "greeting" }));
   const date = el("p", { class: "clock-date" }, el("span", { id: "date" }), el("span", { id: "space-sep", textContent: " · " }), el("span", { id: "space-name" }));
-  const node = card("clock", "", { size: "wide", kind: "clock", onRemove: () => Services.prefs.setBoolPref("skein.home.clock", false) }, el("p", { class: "clock-greeting", id: "greeting" }), time, date);
+  const body = [greeting];
+  if (style === "analog") {
+    body.push(analogFace());
+  } else {
+    body.push(el("div", { class: "clock-time", id: "clock", role: "timer" }));
+    if (style === "playful") {
+      body.push(el("div", { class: "sweep", ariaHidden: "true" }, el("span")));
+    }
+  }
+  body.push(date);
+  const node = card("clock", "", { size: "wide", kind: "clock", onRemove: () => Services.prefs.setBoolPref("skein.home.clock", false) }, ...body);
   node.classList.add("clock-card");
+  node.dataset.clockStyle = style;
+  node.dataset.clockSize = homeClock.size;
   return node;
+}
+
+function analogFace() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("class", "analog");
+  svg.id = "clock";
+  svg.setAttribute("role", "timer");
+  const add = (tag, attrs) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, v);
+    }
+    svg.append(node);
+    return node;
+  };
+  add("circle", { cx: 50, cy: 50, r: 47, class: "face" });
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    const r1 = i % 3 ? 41 : 38;
+    add("line", { x1: 50 + Math.sin(a) * r1, y1: 50 - Math.cos(a) * r1, x2: 50 + Math.sin(a) * 44, y2: 50 - Math.cos(a) * 44, class: i % 3 ? "tick" : "tick major" });
+  }
+  add("line", { x1: 50, y1: 54, x2: 50, y2: 27, class: "hand hour" });
+  add("line", { x1: 50, y1: 56, x2: 50, y2: 15, class: "hand minute" });
+  add("line", { x1: 50, y1: 60, x2: 50, y2: 11, class: "hand second" });
+  add("circle", { cx: 50, cy: 50, r: 2.4, class: "pin" });
+  return svg;
+}
+
+/** Digits that roll: one reel of 0-9 per digit, moved to the right number. */
+function setRollingTime(node, text) {
+  const chars = [...text];
+  const shape = chars.map(c => (/\d/.test(c) ? "d" : c)).join("");
+  if (node.dataset.shape !== shape) {
+    node.dataset.shape = shape;
+    node.replaceChildren(
+      ...chars.map(c => {
+        if (/\d/.test(c)) {
+          return el("span", { class: "digit" }, el("span", { class: "reel" }, ...[..."0123456789"].map(n => el("span", { textContent: n }))));
+        }
+        if (c === ":") {
+          return el("span", { class: "colon", textContent: ":" });
+        }
+        return el("span", { class: c.trim() ? "suffix" : "space", textContent: c });
+      })
+    );
+  }
+  [...node.children].forEach((child, i) => {
+    if (child.classList.contains("digit")) {
+      child.firstChild.style.setProperty("--n", chars[i]);
+    } else if (child.classList.contains("suffix")) {
+      child.textContent = chars[i];
+    }
+  });
+  node.setAttribute("aria-label", text);
+}
+
+function skyPhase(hour) {
+  return hour >= 5 && hour < 8 ? "sunrise" : hour >= 8 && hour < 17 ? "sun" : hour >= 17 && hour < 20 ? "sunset" : "moon";
 }
 
 function agentCard(w) {
@@ -222,16 +333,42 @@ function tick() {
   const now = new Date();
   const clock = $("clock");
   if (clock) {
-    const text = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(now);
-    if (clock.textContent !== text) {
-      clock.textContent = text;
-      clock.classList.remove("ticked");
-      // A soft settle on every new minute.
-      void clock.offsetWidth;
-      clock.classList.add("ticked");
+    const hour12 = homeClock.format === "12h" ? true : homeClock.format === "24h" ? false : undefined;
+    if (homeClock.style === "analog") {
+      const s = now.getSeconds() + now.getMilliseconds() / 1000;
+      const m = now.getMinutes() + s / 60;
+      const h = (now.getHours() % 12) + m / 60;
+      clock.querySelector(".hour").style.transform = `rotate(${h * 30}deg)`;
+      clock.querySelector(".minute").style.transform = `rotate(${m * 6}deg)`;
+      clock.querySelector(".second").style.animationDelay = `-${s}s`;
+      clock.setAttribute("aria-label", new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12 }).format(now));
+    } else {
+      const opts = { hour: "2-digit", minute: "2-digit", hour12 };
+      if (homeClock.seconds) {
+        opts.second = "2-digit";
+      }
+      const text = new Intl.DateTimeFormat(undefined, opts).format(now);
+      if (clock.getAttribute("aria-label") !== text) {
+        setRollingTime(clock, text);
+      }
+    }
+    const sweep = clock.parentNode.querySelector(".sweep > span");
+    if (sweep && !sweep.style.animationDelay) {
+      sweep.style.animationDelay = `-${now.getSeconds() + now.getMilliseconds() / 1000}s`;
+    }
+    const sky = clock.parentNode.querySelector(".sky");
+    if (sky) {
+      sky.dataset.phase = skyPhase(now.getHours());
     }
     $("date").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now);
     $("greeting").textContent = greeting(now.getHours());
+  }
+  const ring = document.querySelector(".focus-ring");
+  if (ring && SkeinNotes.session) {
+    const { endsAt, minutes } = SkeinNotes.session;
+    const left = Math.max(0, endsAt - Date.now());
+    ring.querySelector(".fill").style.strokeDasharray = `${Math.max(0.5, (1 - left / (minutes * 60_000)) * 100)} 100`;
+    ring.querySelector(".focus-left").textContent = `${Math.max(1, Math.ceil(left / 60000))}`;
   }
   for (const node of document.querySelectorAll("[data-zone]")) {
     node.textContent = zoneTime(node.dataset.zone);
@@ -251,10 +388,51 @@ function paint(space) {
   root.toggleAttribute("grain", theme.grain);
 }
 
+/** widgets.json "style" and "builtins" onto the page: data attributes and variables only. */
+function applyHomeStyle(space) {
+  const { style, builtins } = SkeinCustomization.homeStyle(win, shared() ? undefined : space.name);
+  const root = document.documentElement;
+  root.dataset.look = style.look || "glass";
+  root.dataset.font = style.font || "system";
+  root.dataset.motion = Services.prefs.getStringPref("skein.ui.motion", "smooth") === "off" ? "off" : style.motion || "lively";
+  homeClock = { style: "playful", size: "medium", seconds: false, format: "auto", ...style.clock };
+  homeBuiltins = builtins || {};
+  const vars = { "--radius": style.radius, "--blur": style.blur };
+  for (const [name, v] of Object.entries(vars)) {
+    if (v === undefined) {
+      root.style.removeProperty(name);
+    } else {
+      root.style.setProperty(name, `${v}px`);
+    }
+  }
+  if (style.accent) {
+    root.style.setProperty("--accent", style.accent);
+  }
+  // A tint gets a text colour that reads on it, whatever the tint.
+  if (style.tint || style.opacity !== undefined) {
+    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const hex = style.tint || (dark ? "#202026" : "#ffffff");
+    const op = style.opacity ?? 0.72;
+    const bg = dark ? [19, 19, 22] : [246, 245, 248];
+    const tint = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    const mix = tint.map((c, i) => c * op + bg[i] * (1 - op));
+    const lum = mix.map(c => c / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    const light = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] > 0.3;
+    root.style.setProperty("--widget-bg", `rgb(${tint.join(" ")} / ${op})`);
+    root.style.setProperty("--card-fg", light ? "#17161c" : "#f3f2f7");
+    root.style.setProperty("--card-muted", light ? "rgb(23 22 28 / 0.62)" : "rgb(243 242 247 / 0.62)");
+  } else {
+    for (const name of ["--widget-bg", "--card-fg", "--card-muted"]) {
+      root.style.removeProperty(name);
+    }
+  }
+}
+
 async function render() {
   const space = pageSpace();
   spaceId = shared() ? SHARED_ID : space.id;
   paint(space);
+  applyHomeStyle(space);
   const active = document.activeElement;
   if (drag || active?.localName === "textarea" || (active?.localName === "input" && active.type === "text")) {
     return;
@@ -274,17 +452,40 @@ async function render() {
   if (on("skein.home.focus")) {
     cards.push(await focusCard());
   }
-  for (const w of SkeinCustomization.homeWidgets(win, shared() ? undefined : space.name)) {
+  const extra = SkeinCustomization.homeWidgets(win, shared() ? undefined : space.name);
+  let hidden = 0;
+  for (const w of extra) {
+    if (cards.length >= MAX_WIDGETS) {
+      hidden++;
+      continue;
+    }
     const node = agentCard(w);
     if (node) {
       cards.push(node);
     }
   }
+  if (hidden) {
+    console.warn(`Skein Home: ${hidden} widget(s) not shown; Home holds at most ${MAX_WIDGETS}.`);
+  }
   if (drag || key !== spaceId) {
     return;
   }
+  for (const node of cards) {
+    const b = homeBuiltins[node.dataset.kind];
+    if (b?.size) {
+      node.dataset.size = b.size;
+      node.dataset.sized = "1";
+    }
+    if (b?.accent) {
+      node.style.setProperty("--accent", b.accent);
+    }
+  }
   layout = saved;
+  settleObserver.disconnect();
   $("grid").replaceChildren(...cards);
+  for (const node of cards) {
+    settleObserver.observe(node);
+  }
   if ($("space-name")) {
     $("space-name").textContent = shared() ? "" : space.name;
     $("space-sep").hidden = !$("space-name").textContent;
@@ -315,6 +516,9 @@ const ROW = 16;
 const COLUMNS = 12;
 const PAD = 28;
 const DOCK = 76;
+const MAX_FRAME = 1180;
+// Home holds at most this many widgets, built-in ones included (14.2 item 2).
+const MAX_WIDGETS = 16;
 const MIN = {
   clock: [220, 120],
   tasks: [220, 150],
@@ -325,8 +529,26 @@ const MIN = {
 let layout = null;
 let drag = null;
 
-const columnStep = width => (width - (COLUMNS - 1) * GAP) / COLUMNS + GAP;
 const minOf = card => MIN[card.dataset.kind] || MIN.agent;
+
+/**
+ * The column grid: COLUMNS columns with GAP between them, centred on the
+ * canvas. Default places, snapping and the guides all use it, so cards and
+ * guides always line up.
+ */
+function frame(W = canvasBox().w) {
+  const width = Math.max(0, Math.min(MAX_FRAME, W - 2 * PAD));
+  const left = (W - width) / 2;
+  const step = (width + GAP) / COLUMNS;
+  return { left, width, step, col: step - GAP };
+}
+
+const snapX = (x, f) => f.left + Math.round((x - f.left) / f.step) * f.step;
+const snapW = (w, f) => Math.max(1, Math.round((w + GAP) / f.step)) * f.step - GAP;
+const spanOf = card =>
+  ["tasks", "note", "focus"].includes(card.dataset.kind) && !card.dataset.sized ? 4 : { small: 3, medium: 4, wide: 6 }[card.dataset.size] || 4;
+const clockSpan = card => (card.dataset.sized ? { small: 4, medium: 6, wide: 8 }[card.dataset.size] : { small: 4, medium: 6, large: 8 }[homeClock.size]) || 6;
+const clockHeight = () => ({ analog: 232, minimal: 112 })[homeClock.style] || (homeClock.size === "large" ? 200 : homeClock.size === "small" ? 136 : 168);
 
 function canvasBox() {
   const grid = $("grid");
@@ -358,34 +580,98 @@ function setBox(card, r) {
 }
 
 function defaultPlaces(cards) {
-  const { w: W, h: H } = canvasBox();
+  const { h: H } = canvasBox();
+  const f = frame();
   const places = new Map();
-  let y = Math.round(Math.max(PAD, H * 0.07));
+  const roundRow = v => Math.ceil(v / ROW) * ROW;
+  let y = roundRow(Math.max(PAD, H * 0.07));
+  // Narrow windows: fewer, wider columns per card.
+  const scale = f.col * 3 + GAP * 2 < 200 ? 2 : 1;
   const clock = cards.find(c => c.dataset.kind === "clock");
   if (clock) {
-    const w = Math.min(560, W - 2 * PAD);
-    places.set(clock, { x: (W - w) / 2, y, w, h: 168 });
-    y += 168 + 28;
+    const span = Math.min(COLUMNS, clockSpan(clock) * scale);
+    const h = clockHeight();
+    places.set(clock, { x: f.left + ((COLUMNS - span) / 2) * f.step, y, w: span * f.step - GAP, h });
+    y += h + 2 * ROW;
   }
   const rest = cards.filter(c => c !== clock);
-  const block = Math.min(1100, W - 2 * PAD);
-  const n = Math.max(1, Math.min(4, Math.floor((block + GAP) / (280 + GAP)), rest.length || 1));
-  const cw = (block - (n - 1) * GAP) / n;
-  const left = (W - block) / 2 + (block - (Math.min(n, rest.length) * (cw + GAP) - GAP)) / 2;
-  for (let i = 0; i < rest.length; i += n) {
-    const row = rest.slice(i, i + n);
+  let row = [];
+  let used = 0;
+  const flush = () => {
+    if (!row.length) {
+      return;
+    }
+    // Spare columns go to the cards (up to two each), then the row is centred.
+    for (let grow = 0; grow < 2 && used < COLUMNS; grow++) {
+      for (const item of row) {
+        if (used < COLUMNS) {
+          item.span++;
+          used++;
+        }
+      }
+    }
+    let x = f.left + ((COLUMNS - used) / 2) * f.step;
     let rowH = 0;
-    row.forEach((card, j) => {
-      card.style.width = `${cw}px`;
+    for (const { card, span } of row) {
+      const w = span * f.step - GAP;
+      card.style.width = `${w}px`;
       card.style.removeProperty("height");
-      const h = Math.max(minOf(card)[1], card.offsetHeight);
-      places.set(card, { x: left + j * (cw + GAP), y, w: cw, h: 0 });
-      rowH = Math.max(rowH, h);
-    });
-    y += rowH + GAP;
+      card.style.removeProperty("min-height");
+      rowH = Math.max(rowH, minOf(card)[1], card.offsetHeight);
+      places.set(card, { x, y, w, h: 0 });
+      x += span * f.step;
+    }
+    // One row, one height: the cards end on the same line.
+    for (const { card } of row) {
+      card.style.minHeight = `${rowH}px`;
+    }
+    y = roundRow(y + rowH + GAP);
+    row = [];
+    used = 0;
+  };
+  for (const card of rest) {
+    const span = Math.min(COLUMNS, spanOf(card) * scale);
+    if (used + span > COLUMNS) {
+      flush();
+    }
+    row.push({ card, span });
+    used += span;
   }
+  flush();
   return places;
 }
+
+/**
+ * No overlaps, ever: from the top down, a card that runs into one above it
+ * moves down below it. Used after every layout and whenever a card's content
+ * changes its height (a task added, a widget filled in).
+ */
+function settle() {
+  const cards = [...$("grid").children].sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft);
+  const placed = [];
+  for (const card of cards) {
+    let r = rectOf(card);
+    let guard = 0;
+    while (hitsAny(r, placed) && guard++ < 50) {
+      const below = Math.max(...placed.filter(o => overlaps(r, o)).map(o => o.y + o.h));
+      card.style.top = `${Math.ceil((below + GAP) / ROW) * ROW}px`;
+      r = rectOf(card);
+    }
+    placed.push(r);
+  }
+}
+
+let settleFrame = 0;
+const settleObserver = new ResizeObserver(() => {
+  if (drag || settleFrame) {
+    return;
+  }
+  settleFrame = requestAnimationFrame(() => {
+    settleFrame = 0;
+    settle();
+    fitHeight();
+  });
+});
 
 /**
  * The free spot nearest to where the pointer wants the card, so a widget can
@@ -419,18 +705,19 @@ function nearestFree(want, others, step) {
   return best;
 }
 
-/** First free spot for a card of size w x h, scanning the canvas. */
+/** First free spot for a card of size w x h, on the column grid. */
 function freeSpot(w, h, others) {
-  const { w: W, h: H } = canvasBox();
+  const { h: H } = canvasBox();
+  const f = frame();
   for (let y = PAD; y + h <= H; y += ROW) {
-    for (let x = PAD; x + w <= W - PAD; x += ROW) {
+    for (let x = f.left; x + w <= f.left + f.width + 1; x += f.step) {
       if (!hitsAny({ x, y, w, h }, others)) {
         return { x, y };
       }
     }
   }
   const bottom = others.reduce((m, o) => Math.max(m, o.y + o.h), 0);
-  return { x: PAD, y: bottom + GAP };
+  return { x: f.left, y: Math.ceil((bottom + GAP) / ROW) * ROW };
 }
 
 function applyLayout() {
@@ -442,12 +729,14 @@ function applyLayout() {
     for (const [card, r] of defaultPlaces(cards)) {
       setBox(card, r);
     }
+    settle();
     fitHeight();
     return;
   }
   const placed = [];
   const loose = [];
   for (const card of cards) {
+    card.style.removeProperty("min-height");
     const c = layout[card.dataset.widget];
     if (!c) {
       loose.push(card);
@@ -473,15 +762,17 @@ function applyLayout() {
     placed.push(r);
   }
   // Widgets turned on after the layout was saved go in the first free spot.
+  const f = frame(W);
   for (const card of loose) {
     const [minW] = minOf(card);
-    const w = Math.max(minW, Math.min(320, W - 2 * PAD));
+    const w = Math.max(minW, Math.min(spanOf(card) * f.step - GAP, f.width));
     setBox(card, { x: 0, y: 0, w, h: 0 });
     const h = card.offsetHeight;
     const spot = freeSpot(w, h, placed);
     setBox(card, { x: spot.x, y: spot.y, w, h: 0 });
     placed.push(rectOf(card));
   }
+  settle();
   fitHeight();
 }
 
@@ -541,13 +832,15 @@ function moveDrag(e) {
     card.classList.add("dragging", drag.resizing ? "resizing" : "moving");
     grid.classList.add("arranging");
     grid.classList.toggle("snap", snapping());
-    const step = columnStep(grid.clientWidth);
-    grid.style.setProperty("--step", `${step}px`);
-    grid.style.setProperty("--col", `${step - GAP}px`);
+    const f = frame(grid.clientWidth);
+    grid.style.setProperty("--step", `${f.step}px`);
+    grid.style.setProperty("--col", `${f.col}px`);
+    grid.style.setProperty("--frame-left", `${f.left}px`);
+    grid.style.setProperty("--frame-w", `${f.width + GAP}px`);
   }
   e.preventDefault();
   const { w: W, h: H } = canvasBox();
-  const step = columnStep(W);
+  const f = frame(W);
   const snap = snapping();
   const [minW, minH] = minOf(card);
   const last = drag.last;
@@ -556,7 +849,7 @@ function moveDrag(e) {
     let w = drag.start.w + dx;
     let h = drag.start.h + dy;
     if (snap) {
-      w = Math.round((w + GAP) / step) * step - GAP;
+      w = snapW(w, f);
       h = Math.round(h / ROW) * ROW;
     }
     w = Math.min(Math.max(minW, w), W - last.x);
@@ -571,7 +864,7 @@ function moveDrag(e) {
     let x = drag.start.x + dx;
     let y = drag.start.y + dy;
     if (snap) {
-      x = Math.round(x / step) * step;
+      x = snapX(x, f);
       y = Math.round(y / ROW) * ROW;
     }
     x = Math.min(Math.max(0, x), W - last.w);
@@ -581,7 +874,7 @@ function moveDrag(e) {
       // Never through another widget: the nearest free place instead.
       next = nearestFree(next, drag.others, snap ? ROW : 8) || last;
       if (snap && next !== last) {
-        const sx = Math.round(next.x / step) * step;
+        const sx = snapX(next.x, f);
         if (!hitsAny({ ...next, x: sx }, drag.others) && sx <= W - next.w) {
           next = { ...next, x: sx };
         }
@@ -693,7 +986,16 @@ window.addEventListener("DOMContentLoaded", () => {
     flushNote();
   });
   document.documentElement.toggleAttribute("motion-off", Services.prefs.getStringPref("skein.ui.motion", "smooth") === "off");
-  minuteTimer = setInterval(tick, 15_000);
+  minuteTimer = setInterval(tick, 1000);
+  // Light that follows the pointer across a glass card.
+  grid.addEventListener("pointermove", e => {
+    const c = e.target.closest?.(".card");
+    if (c && !drag) {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      c.style.setProperty("--my", `${e.clientY - r.top}px`);
+    }
+  });
   render().then(() => setTimeout(() => document.documentElement.setAttribute("settled", ""), 700));
   window.SkeinHomePage = { render, get spaceId() { return spaceId; } };
 });

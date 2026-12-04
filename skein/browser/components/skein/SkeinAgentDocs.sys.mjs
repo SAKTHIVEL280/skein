@@ -416,7 +416,39 @@ unique lowercase \`id\` and a \`type\`; \`title\`, \`size\` ("small", "medium",
 "wide") and \`accent\` ("#rrggbb") are optional. At most 12 widgets per skill.
 Widgets follow the space rules in skein.json like everything else. Built-in
 widgets are switched with the prefs skein.home.clock, skein.home.tasks,
-skein.home.note and skein.home.focus.
+skein.home.note and skein.home.focus. Home shows at most 16 widgets in
+total, built-in ones included, and never lets two overlap.
+
+### Restyling and resizing Home (including the built-in widgets)
+
+There is no CSS for Home. Everything is declared in the same widgets.json
+(\`"widgets"\` may then be left out), and Skein draws it. Later skills win,
+key by key:
+
+    { "style": {
+        "look": "glass", "radius": 22, "blur": 28,
+        "tint": "#1e293b", "opacity": 0.7, "accent": "#38bdf8",
+        "font": "rounded", "motion": "lively",
+        "clock": { "style": "playful", "size": "large", "seconds": false, "format": "auto" }
+      },
+      "builtins": {
+        "clock": { "size": "wide" },
+        "tasks": { "size": "wide", "accent": "#f472b6" },
+        "focus": { "size": "small" }
+      } }
+
+\`look\`: glass (default), solid, minimal, outline. \`radius\`: corner radius,
+0-32 (px). \`blur\`: glass blur, 0-40 (px). \`tint\`: the cards' colour; Skein
+picks a readable text colour for it. \`opacity\`: 0.2-1. \`accent\`: rings,
+checks and highlights. \`font\`: system, rounded, serif, mono. \`motion\`:
+lively (default), calm, off.
+
+Clock styles: \`playful\` (default: rolling digits, a breathing colon, a light
+that sweeps once a minute, a sky icon for the time of day), \`digital\`,
+\`minimal\`, \`analog\`. Clock sizes: small, medium, large; format: auto,
+12h, 24h. Built-ins (clock, tasks, note, focus) take \`size\` (small,
+medium, wide) and \`accent\`. Values outside these lists are rejected with
+the reason. The user's "reduce motion" setting always wins over \`motion\`.
 
 ## The answer: .status.json
 

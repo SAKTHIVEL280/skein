@@ -651,9 +651,12 @@ def main():
             await sleep(400);
             const card = id => doc().querySelector(`[data-widget='${id}']`);
             out.flowFirst = !doc().getElementById("grid").classList.contains("free");
-            const t0 = card("tasks").getBoundingClientRect();
-            await dragBy(card("tasks").querySelector("h2"), 0, 300);
-            const t1 = card("tasks").getBoundingClientRect();
+            // A short card, so there is room below the widgets in an 800px window.
+            const mover = "evil";
+            const t0 = card(mover).getBoundingClientRect();
+            const room = doc().defaultView.innerHeight - Math.max(...[...doc().querySelectorAll(".card")].map(c => c.getBoundingClientRect().bottom)) - 16;
+            await dragBy(card(mover), 0, Math.min(300, t0.height + 16 + room));
+            const t1 = card(mover).getBoundingClientRect();
             out.moved = Math.round(t1.left - t0.left) + "," + Math.round(t1.top - t0.top);
             out.free = doc().getElementById("grid").classList.contains("free");
             const n0 = card("note").getBoundingClientRect();
@@ -675,17 +678,20 @@ def main():
             const n1 = card("note").getBoundingClientRect();
             out.resized = Math.round(n1.width - n0.width) + "," + Math.round(n1.height - n0.height);
             const saved = await SkeinNotes.getLayout(sid);
-            out.saved = !!(saved?.tasks && saved.note?.h > 0 && saved.focus);
+            out.saved = !!(saved?.tasks && saved.evil && saved.note?.h > 0 && saved.focus);
             Services.prefs.setBoolPref("skein.home.grid", true);
             await sleep(200);
             await dragBy(card("focus").querySelector("h2"), 37, 23);
             const grid = doc().getElementById("grid");
-            const step = (grid.clientWidth - 11 * 16) / 12 + 16;
+            // Columns of the centred frame (at most 1180px wide).
+            const width = Math.min(1180, grid.clientWidth - 2 * 28), left = (grid.clientWidth - width) / 2;
+            const step = (width + 16) / 12;
             const f = card("focus");
-            out.snapped = Math.abs(f.offsetLeft / step - Math.round(f.offsetLeft / step)) < 0.02 && f.offsetTop % 16 === 0;
+            const col = (f.offsetLeft - left) / step;
+            out.snapped = Math.abs(col - Math.round(col)) < 0.02 && f.offsetTop % 16 === 0;
             tab.linkedBrowser.reload();
             await sleep(1200);
-            out.kept = doc().getElementById("grid").classList.contains("free") && Math.abs(card("tasks").getBoundingClientRect().left - t1.left) < 2;
+            out.kept = doc().getElementById("grid").classList.contains("free") && Math.abs(card(mover).getBoundingClientRect().top - t1.top) < 2;
             Services.prefs.setStringPref("skein.home.scope", "browser");
             await sleep(500);
             out.sharedFlow = !doc().getElementById("grid").classList.contains("free") && doc().getElementById("space-name").textContent === "";
@@ -699,7 +705,7 @@ def main():
             return out;
           })();
         """)
-        check("home: widgets drag and resize freely, the layout is saved per space and survives a reload", h.get("flowFirst") and int(h.get("moved", "0,0").split(",")[1]) >= 150 and h.get("free") and h.get("resized") == "-40,-20" and h.get("saved") and h.get("kept"), str(h))
+        check("home: widgets drag and resize freely, the layout is saved per space and survives a reload", h.get("flowFirst") and int(h.get("moved", "0,0").split(",")[1]) >= 100 and h.get("free") and h.get("resized") == "-40,-20" and h.get("saved") and h.get("kept"), str(h))
         check("home: snap to grid, one Home for all spaces, reset layout", h.get("snapped") and h.get("sharedFlow") and h.get("backToSpace") and h.get("reset"), str(h))
         check("home: the whole page is the canvas; widgets never overlap, never scroll the page, keep a minimum size; the clock moves", h.get("noOverlap") and h.get("noScroll") and h.get("minSize") and h.get("clockMoves") and h.get("fullWidth"), str(h))
         h = b.chrome("""
@@ -730,6 +736,48 @@ def main():
           })();
         """)
         check("home: every space keeps its own Home page; widgets and tasks never leak across spaces", h["ok"], str(h))
+
+        # Declarative restyle: the look, the clock and the built-ins, no CSS.
+        many = [{"id": f"w{i}", "type": "text", "text": f"Widget {i}"} for i in range(20)]
+        skill("homemore", ["widgets"], widgets_json=json.dumps({"widgets": many[10:]}))
+        skill("homestyle", ["widgets"], widgets_json=json.dumps({
+            "widgets": many[:10],
+            "style": {"look": "outline", "font": "rounded", "radius": 24, "tint": "#ffd166", "opacity": 0.9, "clock": {"style": "analog"}},
+            "builtins": {"tasks": {"size": "wide", "accent": "#ef476f"}}}))
+        enable("homestyle", "homemore")
+        st = status(b, "ok")
+        h = b.chrome("""
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          return (async () => {
+            ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs").SkeinFocus.goHome(window);
+            const tab = gBrowser.selectedTab;
+            for (let i = 0; i < 40 && !tab.linkedBrowser.contentDocument?.querySelector(".analog"); i++) await sleep(100);
+            await sleep(600);
+            const d = tab.linkedBrowser.contentDocument, root = d.documentElement, cs = d.defaultView.getComputedStyle(root);
+            const cards = [...d.querySelectorAll(".card")];
+            const box = c => [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight];
+            let overlaps = 0;
+            for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
+              const a = box(cards[i]), b = box(cards[j]);
+              if (a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]) overlaps++;
+            }
+            const tasks = d.querySelector("[data-widget=tasks]"), note = d.querySelector("[data-widget=note]");
+            const fg = root.style.getPropertyValue("--card-fg").trim();
+            return {
+              look: root.dataset.look, font: root.dataset.font, radius: cs.getPropertyValue("--radius").trim(),
+              analog: !!d.querySelector(".clock-card[data-clock-style=analog] svg.analog .hand.second"),
+              tasksWide: tasks.dataset.size === "wide" && tasks.offsetWidth > note.offsetWidth * 1.3,
+              accent: tasks.style.getPropertyValue("--accent"),
+              readable: fg === "#17161c",
+              count: cards.length, overlaps,
+            };
+          })();
+        """)
+        check("home: widgets.json restyles Home and the built-ins (look, font, radius, analog clock, wide tasks, accent) with readable text on any tint", st and st["state"] == "ok" and h["look"] == "outline" and h["font"] == "rounded" and h["radius"] == "24px" and h["analog"] and h["tasksWide"] and h["accent"] == "#ef476f" and h["readable"], str(h))
+        check("home: at most 16 widgets, none overlapping, however many a skill declares", h["count"] == 16 and h["overlaps"] == 0, str(h))
+        skill("homestyle", ["widgets"], widgets_json=json.dumps({"style": {"look": "neon", "css": "x"}}))
+        st = status(b, "rejected")
+        check("home: an unknown look or raw CSS in widgets.json is refused with the reason", st and st["state"] != "ok" and any(e.get("code") == "widgets-style" for e in st.get("errors", [])), str(st)[:300])
         enable(*before)
         status(b, "ok")
 
