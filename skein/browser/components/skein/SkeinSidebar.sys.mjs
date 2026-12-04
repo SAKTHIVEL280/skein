@@ -423,6 +423,10 @@ export const SkeinSidebar = {
       }
       const w = Math.round(Math.min(MAX_W, Math.max(MIN_W, drag.w0 + drag.sign * (e.screenX - drag.x0))));
       container.style.width = `${w}px`;
+      // The reveal's margin and translate are built from this width: write
+      // it with the width, or they lag a frame behind and, when they catch
+      // up after the drag, the sidebar jumps out from under the pointer.
+      container.style.setProperty("--skein-sidebar-w", `${w}px`);
       drag.w = w;
     });
     const stop = e => {
@@ -436,12 +440,32 @@ export const SkeinSidebar = {
       drag = null;
       grip.removeAttribute("active");
       root.removeAttribute("skein-resizing");
-      root.removeAttribute("skein-sidebar-held");
+      // Hover is not recomputed until the pointer moves again, so a still
+      // pointer would let the sidebar slide away: if the pointer is over the
+      // sidebar, keep it out until the pointer leaves.
+      const r = container.getBoundingClientRect();
+      const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      // By position, not mouseleave: Gecko can report a leave while it
+      // recomputes hover after the capture ends.
+      if (over && e.type === "pointerup") {
+        const onMove = m => {
+          const b = container.getBoundingClientRect();
+          if (drag || (m.clientX >= b.left && m.clientX <= b.right && m.clientY >= b.top && m.clientY <= b.bottom)) {
+            return;
+          }
+          win.removeEventListener("mousemove", onMove, true);
+          root.removeAttribute("skein-sidebar-held");
+        };
+        win.addEventListener("mousemove", onMove, true);
+      } else {
+        root.removeAttribute("skein-sidebar-held");
+      }
     };
     grip.addEventListener("pointerup", stop);
     grip.addEventListener("lostpointercapture", stop);
     grip.addEventListener("dblclick", () => {
       container.style.width = "";
+      container.style.removeProperty("--skein-sidebar-w");
       const state = win.SidebarController?._state;
       if (state) {
         state.expandedLauncherWidth = 0;

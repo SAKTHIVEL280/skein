@@ -1595,6 +1595,12 @@ tab-group[skein-space-hidden] {
   }
 }
 
+/* A sidebar on the right is resized by its left edge, the one facing the page. */
+:root[skein-sidebar-toolbar][skein-sidebar-hidden]:not([skein-compact], [customizing]) #sidebar-container[sidebar-positionend] #skein-sidebar-resizer {
+  inset-inline-end: auto;
+  inset-inline-start: -3px;
+}
+
 /* Sidebar width: between 180px and 520px when expanded, so dragging it
  * narrow never collapses it by accident (compact is its own mode). Nothing
  * eases while it is being resized. */

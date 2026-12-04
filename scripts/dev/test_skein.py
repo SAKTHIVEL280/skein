@@ -1275,6 +1275,54 @@ def main():
         r = b.chrome("let e = document.getElementById('sidebar-container'), c = e.getBoundingClientRect(), u = gURLBar.getBoundingClientRect(); return [Math.round(e.hasAttribute('sidebar-positionend') ? c.left : c.right), u.right <= 8 || u.left >= innerWidth - 8 ? '0' : 'on screen']")
         b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', false)")
         check("focus: show on hover slides the whole sidebar, address field included, off screen", (r[0] <= 8 or r[0] >= 1272) and r[1] == "0", str(r))
+        # 12.6: the sidebar that shows on hover can be resized by its edge,
+        # the way a person does it: reach the edge, slide along, drag.
+        b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', true)")
+        time.sleep(1)
+        def pointer(*steps):
+            b.cmd("WebDriver:PerformActions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": list(steps)}]})
+        # Either side: the sidebar may sit at the window's end.
+        side = b.chrome("return [document.documentElement.hasAttribute('skein-sidebar-end'), innerWidth]")
+        end, W = side[0], side[1]
+        edge, inside, step = (W - 1, W - 120, -10) if end else (0, 120, 10)
+        pointer({"type": "pointerMove", "x": W // 2, "y": 400, "duration": 0}, {"type": "pointerMove", "x": edge, "y": 400, "duration": 100})
+        time.sleep(0.8)
+        g = b.chrome("const r = document.getElementById('skein-sidebar-resizer').getBoundingClientRect(), box = document.getElementById('sidebar-container').getBoundingClientRect(); return {x: Math.round(arguments[0] ? r.right - 2 : r.left + 2), w0: box.width, onScreen: box.left >= -1 && box.right <= innerWidth + 1, shown: getComputedStyle(document.getElementById('skein-sidebar-resizer')).display !== 'none'}", [end])
+        pointer({"type": "pointerMove", "x": inside, "y": 400, "duration": 120}, {"type": "pointerMove", "x": g["x"], "y": 400, "duration": 120},
+                {"type": "pointerDown", "button": 0}, *[{"type": "pointerMove", "x": g["x"] + i * step, "y": 400, "duration": 16} for i in range(1, 7)])
+        held = b.chrome("return document.documentElement.hasAttribute('skein-sidebar-held')")
+        pointer({"type": "pointerUp", "button": 0})
+        time.sleep(0.5)
+        onscreen = "const b = document.getElementById('sidebar-container').getBoundingClientRect(); return b.left >= -1 && b.right <= innerWidth + 1"
+        stays = b.chrome(onscreen)
+        pointer({"type": "pointerMove", "x": W // 2, "y": 400, "duration": 100})
+        time.sleep(0.9)
+        tucks = not b.chrome(onscreen)
+        b.cmd("WebDriver:ReleaseActions", {})
+        r = b.chrome_async("""
+          const [w0, resolve] = arguments;
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          (async () => {
+            const root = document.documentElement, box = document.getElementById("sidebar-container");
+            const grip = document.getElementById("skein-sidebar-resizer");
+            const out = { grew: Math.round(box.getBoundingClientRect().width - w0), released: !root.hasAttribute("skein-sidebar-held") && !root.hasAttribute("skein-resizing") };
+            // Everything still fits the new width (12.3): the address field and footer end inside it.
+            const b = box.getBoundingClientRect();
+            out.fits = ["#urlbar", "#skein-sidebar-footer"].every(sel => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.left >= b.left - 1 && r.right <= b.right + 1; });
+            grip.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+            await sleep(300);
+            out.reset = Math.abs(box.getBoundingClientRect().width - w0) <= 2;
+            Services.prefs.setBoolPref("skein.focus.compact", true);
+            await sleep(800);
+            out.noGripInCompact = getComputedStyle(grip).display === "none";
+            Services.prefs.setBoolPref("skein.focus.compact", false);
+            Services.prefs.setBoolPref("skein.focus.sidebarHidden", false);
+            await sleep(800);
+            resolve(out);
+          })();
+        """, [g["w0"]])
+        r.update({"revealedAtEdge": g["onScreen"], "gripShown": g["shown"], "heldDuring": held, "end": end, "staysAfterRelease": stays, "tucksWhenAway": tucks})
+        check("show on hover (12.6): reaching the edge reveals it, its inner edge resizes it (either side); it stays out while dragged and after release, then tucks away; contents fit; double-click resets; no grip in compact", r.get("revealedAtEdge") and r.get("staysAfterRelease") and r.get("tucksWhenAway") and r.get("fits") and r.get("gripShown") and abs(r.get("grew", 0) - 60) <= 2 and r.get("heldDuring") and r.get("released") and r.get("reset") and r.get("noGripInCompact"), str(r))
         # Bug report 2, 12.7: compact is an icon strip that stays on screen.
         b.chrome("Services.prefs.setBoolPref('skein.focus.compact', true)")
         time.sleep(1.2)
