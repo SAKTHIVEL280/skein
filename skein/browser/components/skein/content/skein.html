@@ -14,12 +14,24 @@
     <title>Skein</title>
   </head>
   <body>
+    <div class="layout">
+    <nav class="sidenav" aria-label="Skein settings">
+      <div class="brand">
+        <img src="chrome://browser/content/skein/skein-glyph.svg" alt="" />
+        <span>Skein</span>
+      </div>
+      <a href="#spaces" data-view="spaces">Spaces</a>
+      <a href="#customize" data-view="customize">Customization <span id="nav-status" class="nav-dot"></span></a>
+      <a href="#agent" data-view="agent">Connect your agent</a>
+      <a href="#privacy" data-view="privacy">Privacy</a>
+    </nav>
     <main>
-      <header>
-        <h1>Skein</h1>
-        <p class="tagline">Your browser, on a thread you control.</p>
-      </header>
 
+      <div class="view" data-view="customize">
+      <header class="view-head">
+        <h1>Customization</h1>
+        <p class="tagline">What your agent changed, what is on now, and every snapshot to go back to.</p>
+      </header>
       <section id="status-section" aria-labelledby="status-title">
         <h2 id="status-title">Customization status</h2>
         <div id="status-card" class="card">
@@ -37,8 +49,14 @@
         </div>
       </section>
 
+      </div>
+
+      <div class="view" data-view="agent">
+      <header class="view-head">
+        <h1 id="agent-title">Connect your agent</h1>
+        <p class="tagline">Skein has no built-in AI: bring your own local coding agent.</p>
+      </header>
       <section id="agent-section" aria-labelledby="agent-title">
-        <h2 id="agent-title">Connect your agent</h2>
         <div class="card">
           <p>
             Skein has no built-in AI. Point your own local coding agent at the customization folder and ask for what you want
@@ -79,6 +97,9 @@
         </div>
       </section>
 
+      </div>
+
+      <div class="view" data-view="customize-2">
       <section id="skills-section" aria-labelledby="skills-title">
         <h2 id="skills-title">Skills <span id="skills-count" class="count"></span></h2>
         <div class="card">
@@ -100,25 +121,30 @@
         </div>
       </section>
 
-      <section id="spaces" aria-labelledby="spaces-title">
-        <h2 id="spaces-title">Spaces</h2>
-        <div class="card">
-          <p>
-            A space is a set of tabs you can switch between. Spaces organize; they do not isolate. To keep sign-ins separate, bind
-            a space to a container: new tabs opened in that space then use that container's cookies and storage.
-          </p>
-          <ul id="spaces-list" class="list"></ul>
-          <form id="new-space-form" class="row">
-            <label for="new-space-name">New space</label>
-            <input id="new-space-name" type="text" maxlength="64" placeholder="Name" required />
-            <button type="submit">Add</button>
-            <button id="new-space-editor" type="button">Customize a new space…</button>
-          </form>
-        </div>
-      </section>
+      </div>
 
+      <div class="view" data-view="spaces">
+      <header class="view-head">
+        <h1 id="spaces-title">Spaces</h1>
+        <p class="tagline">Drag to reorder. Each space keeps its own Essentials, pins and tabs; a container keeps its sign-ins apart.</p>
+      </header>
+      <section id="spaces" aria-labelledby="spaces-title">
+        <ul id="spaces-list" class="spaces"></ul>
+        <form id="new-space-form" class="new-space">
+          <label for="new-space-name" class="visually-hidden">New space name</label>
+          <input id="new-space-name" type="text" maxlength="64" placeholder="New space name" required />
+          <button type="submit">Add</button>
+          <button id="new-space-editor" type="button" class="primary">Design a new space…</button>
+        </form>
+      </section>
+      </div>
+
+      <div class="view" data-view="privacy">
+      <header class="view-head">
+        <h1 id="privacy-title">Privacy</h1>
+        <p class="tagline">Hide your IP address and location from the sites you visit.</p>
+      </header>
       <section id="privacy-section" aria-labelledby="privacy-title">
-        <h2 id="privacy-title">Privacy mode</h2>
         <div class="card">
           <p>Privacy mode hides your IP address and location from the sites you visit. Websites see a shared network address instead of yours.</p>
           <p id="privacy-state" role="status"></p>
@@ -149,7 +175,9 @@
           </details>
         </div>
       </section>
+      </div>
     </main>
+    </div>
     <script src="chrome://browser/content/skein/skein.js"></script>
   </body>
 </html>

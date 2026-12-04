@@ -248,6 +248,47 @@ def main():
         """)
         check("about:skein shows status, folder, skills, history, spaces", page["badge"] == "Applied" and page["dir"] == CUSTOM and page["skills"] >= 1 and page["history"] >= 2 and page["spaces"] == 1, str(page))
         shot(b, "04-about-skein")
+        # Bug report 2, 3.1-3.3: a real spaces manager and a decluttered page.
+        page = b.chrome_async(SP + """
+          const [resolve] = arguments;
+          const a = SP.createSpace("Manager A");
+          const c = SP.createSpace("Manager B", { containerId: 2 });
+          const tab = gBrowser.addTrustedTab("about:skein#spaces");
+          gBrowser.selectedTab = tab;
+          const browser = tab.linkedBrowser;
+          const wait = (ms) => new Promise(r => setTimeout(r, ms));
+          const go = async () => {
+            const doc = browser.contentDocument;
+            const views = [...doc.querySelectorAll(".view")].filter(v => !v.hidden).map(v => v.dataset.view);
+            const cards = [...doc.querySelectorAll("#spaces-list > li")];
+            const out = { views, cards: cards.length, names: cards.map(li => li.querySelector(".space-name").value),
+              containers: cards.map(li => li.querySelector(".space-container select").selectedOptions[0].textContent),
+              drag: cards.every(li => li.draggable) };
+            // Reorder: B to the top.
+            SP.moveSpace(c.id, 0);
+            await wait(300);
+            out.reordered = SP.spaces[0].id === c.id && doc.querySelector("#spaces-list > li .space-name").value === "Manager B";
+            // The space menu: no radio circle, a container choice.
+            const header = document.getElementById("skein-space-header");
+            header.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+            await wait(400);
+            const menu = document.getElementById("skein-space-menu");
+            out.menuNoRadio = [...menu.querySelectorAll(".skein-space-menu-space")].every(i => !i.hasAttribute("type"));
+            out.menuContainer = !!menu.querySelector("#skein-space-menu-container");
+            menu.hidePopup();
+            browser.contentWindow.location.hash = "#customize";
+            await wait(200);
+            out.customize = [...doc.querySelectorAll(".view")].filter(v => !v.hidden).map(v => v.dataset.view);
+            SP.deleteSpace(a.id); SP.deleteSpace(c.id);
+            gBrowser.removeTab(tab);
+            resolve(out);
+          };
+          const ready = () => (browser.contentDocument?.readyState === "complete" && browser.contentDocument.querySelectorAll("#spaces-list > li").length >= 3 ? go() : setTimeout(ready, 100));
+          ready();
+        """)
+        check("spaces manager (3.1): Manage spaces opens one view with a card per space: name, container, drag to reorder", page["views"] == ["spaces"] and page["cards"] >= 3 and "Manager B" in page["names"] and "Work" in page["containers"] and "Default (no container)" in page["containers"] and page["drag"] and page["reordered"], str(page))
+        check("about:skein (3.2): one view at a time (Customization holds status, skills, history)", page["customize"] == ["customize", "customize-2"], str(page))
+        check("space menu (3.3): no radio circle over the icon; the container is a labelled choice", page["menuNoRadio"] and page["menuContainer"], str(page))
 
         # ---------------------------------------------------- skill manager
         before = json.load(open(os.path.join(CUSTOM, "skein.json")))["enabled"]

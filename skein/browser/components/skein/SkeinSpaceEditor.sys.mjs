@@ -98,7 +98,10 @@ export const SkeinSpaceEditor = {
     const probe = h("span", "skein-se-probe");
     probe.style.cssText = "display: none; color: var(--skein-tint-2)";
     preview.append(pvSide, pvCard, probe);
-    body.append(preview);
+    const left = h("div", "skein-se-col");
+    const right = h("div", "skein-se-col");
+    body.append(left, right);
+    left.append(preview);
 
     // Name
     const name = h("input", "skein-se-name", { type: "text", maxlength: "64", placeholder: "Space name", "aria-label": "Space name", value: draft.name });
@@ -106,51 +109,58 @@ export const SkeinSpaceEditor = {
       draft.name = name.value;
       sync();
     });
-    body.append(section("Name", name));
+    left.append(section("Name", name));
 
-    // Icon
-    const search = h("input", "skein-se-search", { type: "search", placeholder: "Search icons", "aria-label": "Search icons" });
+    // Icon: one category at a time in a grid that never scrolls; search
+    // looks through every category and shows the first page of matches.
+    const PAGE = 45;
+    const search = h("input", "skein-se-search", { type: "search", placeholder: `Search ${ICONS.length} icons`, "aria-label": "Search icons" });
     const none = h("button", "skein-se-chip", { type: "button", text: "No icon", onclick: () => setIcon("") });
+    const tabs = h("div", "skein-se-icon-tabs", { role: "tablist", "aria-label": "Icon categories" });
     const grid = h("div", "skein-se-icons", { role: "listbox", "aria-label": "Icons" });
+    const more = h("p", "skein-se-icons-more");
     const iconButtons = new Map();
-    for (const category of ICON_CATEGORIES) {
-      const label = h("div", "skein-se-icon-cat", { text: category, "data-category": category });
-      grid.append(label);
-      for (const [id, cat, words] of ICONS) {
-        if (cat !== category) {
-          continue;
-        }
-        const b = h("button", "skein-se-icon", {
-          type: "button",
-          role: "option",
-          title: id.replace(/-/g, " "),
-          "aria-label": id.replace(/-/g, " "),
-          "data-words": `${id.replace(/-/g, " ")} ${words} ${cat}`.toLowerCase(),
-          "data-category": cat,
-          onclick: () => setIcon(id),
-        });
-        b.style.backgroundImage = `url("${ICON_BASE}${id}.svg")`;
-        iconButtons.set(id, b);
-        grid.append(b);
-      }
+    const tabButtons = new Map();
+    let category = (draft.icon && ICONS.find(i => i[0] === draft.icon)?.[1]) || ICON_CATEGORIES[0];
+    for (const cat of ICON_CATEGORIES) {
+      const t = h("button", "skein-se-icon-tab", { type: "button", role: "tab", text: cat, onclick: () => ((category = cat), (search.value = ""), filterIcons()) });
+      tabButtons.set(cat, t);
+      tabs.append(t);
     }
-    search.addEventListener("input", () => {
+    for (const [id, cat, words] of ICONS) {
+      const b = h("button", "skein-se-icon", {
+        type: "button",
+        role: "option",
+        title: id.replace(/-/g, " "),
+        "aria-label": id.replace(/-/g, " "),
+        "data-words": `${id.replace(/-/g, " ")} ${words} ${cat}`.toLowerCase(),
+        "data-category": cat,
+        onclick: () => setIcon(id),
+      });
+      b.style.backgroundImage = `url("${ICON_BASE}${id}.svg")`;
+      iconButtons.set(id, b);
+      grid.append(b);
+    }
+    const filterIcons = () => {
       const q = search.value.trim().toLowerCase();
-      const shown = new Set();
+      let shown = 0;
+      let matches = 0;
       for (const b of iconButtons.values()) {
-        const hit = !q || q.split(/\s+/).every(w => b.dataset.words.includes(w));
-        b.hidden = !hit;
-        if (hit) {
-          shown.add(b.dataset.category);
-        }
+        const hit = q ? q.split(/\s+/).every(w => b.dataset.words.includes(w)) : b.dataset.category === category;
+        matches += hit ? 1 : 0;
+        b.hidden = !hit || shown >= PAGE;
+        shown += b.hidden ? 0 : 1;
       }
-      for (const label of grid.querySelectorAll(".skein-se-icon-cat")) {
-        label.hidden = !!q || !shown.has(label.dataset.category);
+      for (const [cat, t] of tabButtons) {
+        t.setAttribute("aria-selected", !q && cat === category);
       }
-    });
+      more.textContent = q ? (matches > PAGE ? `${matches - PAGE} more: refine the search` : matches ? "" : "No icon matches") : "";
+    };
+    search.addEventListener("input", filterIcons);
+    filterIcons();
     const iconRow = h("div", "skein-se-row");
     iconRow.append(search, none);
-    body.append(section("Icon", iconRow, grid));
+    const iconSection = section("Icon", iconRow, tabs, grid, more);
     const setIcon = id => {
       draft.icon = iconId(id);
       sync();
@@ -170,7 +180,7 @@ export const SkeinSpaceEditor = {
     picker.addEventListener("input", () => setColor(picker.value));
     custom.append(picker);
     swatches.append(custom);
-    body.append(section("Colour", swatches));
+    left.append(section("Colour", swatches));
     const setColor = c => {
       draft.color = spaceColor(c) || draft.color;
       sync();
@@ -200,7 +210,8 @@ export const SkeinSpaceEditor = {
     const secondBox = h("span", "skein-se-second");
     secondBox.append(second, autoSecond);
     themeGrid.append(styles, labelled("Intensity", amount), labelled("Second colour", secondBox), labelled("Grain", grain));
-    body.append(section("Theme", themeGrid));
+    left.append(section("Theme", themeGrid));
+    right.append(iconSection);
     const setTheme = patch => {
       draft.theme = spaceTheme({ ...draft.theme, ...patch });
       sync();
@@ -270,7 +281,7 @@ export const SkeinSpaceEditor = {
         b.append(doc.createTextNode(label));
         return b;
       };
-      const chips = [chip("None", 0)];
+      const chips = [chip("Default (no container)", 0)];
       for (const identity of lazy.ContextualIdentityService.getPublicIdentities()) {
         chips.push(chip(lazy.ContextualIdentityService.getUserContextLabel(identity.userContextId), identity.userContextId, identity.color, identity.icon));
       }
@@ -286,7 +297,8 @@ export const SkeinSpaceEditor = {
       containers.replaceChildren(...chips, add);
     };
     renderContainers();
-    body.append(section("New tabs open in container", containers, newContainer));
+    const containerHint = h("p", "skein-se-hint", { text: "New tabs in this space open in this container, with its own sign-ins and cookies. Essentials and pins stay with the space." });
+    right.append(section("Container", containerHint, containers, newContainer));
 
     // Footer
     if (space) {
@@ -406,9 +418,6 @@ export const SkeinSpaceEditor = {
     doc.documentElement.setAttribute("skein-editor-open", "");
     win.SkeinSpaceEditorState = { draft, submit, overlay };
     name.focus();
-    if (draft.icon) {
-      iconButtons.get(draft.icon)?.scrollIntoView({ block: "nearest" });
-    }
   },
 
   isOpen(win) {

@@ -211,6 +211,29 @@ export const SkeinSpaces = {
     this._save();
   },
 
+  /** Put a space at another place in the order (spaces manager, drag). */
+  moveSpace(id, index) {
+    const from = this.spaces.findIndex(s => s.id === id);
+    if (from < 0) {
+      return;
+    }
+    const to = Math.max(0, Math.min(this.spaces.length - 1, index));
+    if (from === to) {
+      return;
+    }
+    const [space] = this._spaces.splice(from, 1);
+    this._spaces.splice(to, 0, space);
+    this._save();
+  },
+
+  /** Essentials and pins of a space in a window, in order. */
+  keptTabs(win, id) {
+    if (!win?.gBrowser || !this._windows.get(win)) {
+      return [];
+    }
+    return win.gBrowser.tabs.filter(t => t.pinned && !t.closing && this._tabSpace(win, t) === id);
+  },
+
   /** Delete a space; its tabs move to the first remaining space. */
   deleteSpace(id) {
     if (this.spaces.length <= 1 || !this.getSpace(id)) {
@@ -1272,8 +1295,8 @@ export const SkeinSpaces = {
     this.spaces.forEach((s, index) => {
       const item = add(s.name, () => this.switchTo(win, s.id), { icon: iconUrl(s.icon) || "" });
       item.classList.add("skein-space-menu-space", "menuitem-iconic");
-      item.toggleAttribute("checked", s.id === active?.id);
-      item.setAttribute("type", "radio");
+      item.toggleAttribute("current", s.id === active?.id);
+      item.setAttribute("aria-current", s.id === active?.id);
       item.style.setProperty("--skein-space-color", colorValue(s.color));
       if (index < 9) {
         item.setAttribute("acceltext", Services.appinfo.OS === "Darwin" ? `⌃⌥${index + 1}` : `Ctrl+Alt+${index + 1}`);
@@ -1281,6 +1304,31 @@ export const SkeinSpaces = {
     });
     popup.appendChild(doc.createXULElement("menuseparator"));
     add(`Edit “${space.name}”…`, () => this.openEditor(win, space.id), { id: "skein-space-menu-edit", icon: ICON_BASE + "palette.svg" });
+    const containerMenu = doc.createXULElement("menu");
+    containerMenu.id = "skein-space-menu-container";
+    containerMenu.className = "menu-iconic";
+    containerMenu.setAttribute("image", ICON_BASE + "layers.svg");
+    const current = space.containerId || 0;
+    const currentLabel = current ? lazy.ContextualIdentityService.getUserContextLabel(current) : "";
+    containerMenu.setAttribute("label", `Container: ${currentLabel || "Default"}`);
+    const containerPopup = doc.createXULElement("menupopup");
+    containerMenu.append(containerPopup);
+    const containerItem = (label, userContextId, identity) => {
+      const item = doc.createXULElement("menuitem");
+      item.setAttribute("label", label);
+      item.setAttribute("type", "radio");
+      item.setAttribute("checked", userContextId === current);
+      if (identity) {
+        item.className = "menuitem-iconic identity-color-" + identity.color + " identity-icon-" + identity.icon;
+      }
+      item.addEventListener("command", () => this.updateSpace(space.id, { containerId: userContextId }));
+      containerPopup.append(item);
+    };
+    containerItem("Default (no container)", 0);
+    for (const identity of lazy.ContextualIdentityService.getPublicIdentities()) {
+      containerItem(lazy.ContextualIdentityService.getUserContextLabel(identity.userContextId), identity.userContextId, identity);
+    }
+    popup.appendChild(containerMenu);
     add("New space…", () => this.promptNewSpace(win), { icon: "chrome://global/skin/icons/plus.svg" });
     if (Services.prefs.getBoolPref("skein.ui.notes", true) && space.id === active?.id) {
       add("Notes and tasks", () => win.SkeinNotesPanel?.toggle(true), { icon: ICON_BASE + "notebook-pen.svg" });

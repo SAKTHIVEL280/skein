@@ -3104,14 +3104,40 @@ tab-group[skein-space-hidden] {
 /* The space switcher menu: each space with its icon in its own colour. */
 #skein-space-menu .skein-space-menu-space {
   > .menu-icon {
+    box-sizing: content-box;
+    width: 16px;
+    height: 16px;
+    padding: 3px;
+    margin-inline-end: 8px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 14%, transparent);
     fill: var(--skein-space-color, currentColor) !important;
     fill-opacity: 1 !important;
   }
 
   &:not([image]) > .menu-icon {
     list-style-image: none;
-    background: radial-gradient(circle, var(--skein-space-color, currentColor) 0 4px, transparent 4.5px);
+    background-image: radial-gradient(circle, var(--skein-space-color, currentColor) 0 4px, transparent 4.5px);
   }
+
+  > .menu-check {
+    display: none;
+  }
+
+  &[current] {
+    font-weight: 600;
+    background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 10%, transparent);
+
+    > .menu-icon {
+      background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 24%, transparent);
+    }
+  }
+}
+
+#skein-space-menu-container > .menu-icon {
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+  fill-opacity: 0.85;
 }
 
 
@@ -3138,11 +3164,11 @@ tab-group[skein-space-hidden] {
 .skein-se-sheet {
   --skein-se-accent: var(--skein-ui-accent);
   box-sizing: border-box;
-  width: min(600px, 100%);
+  width: min(900px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--skein-ui-surface);
   color: light-dark(#1b1a20, #ece9f2);
   border: 1px solid var(--skein-ui-line);
@@ -3189,7 +3215,18 @@ tab-group[skein-space-hidden] {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 20px 8px;
+  padding: 0 22px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  column-gap: 28px;
+}
+
+/* Too narrow for two columns: one column (the sheet may scroll, the icon
+ * grid still does not). */
+@media (max-width: 760px) {
+  .skein-se-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .skein-se-foot {
@@ -3264,8 +3301,8 @@ tab-group[skein-space-hidden] {
   position: relative;
   display: flex;
   gap: 8px;
-  height: 96px;
-  margin: 2px 0 6px;
+  height: 120px;
+  margin: 6px 0 6px;
   padding: 8px;
   box-sizing: border-box;
   border-radius: 12px;
@@ -3335,25 +3372,65 @@ tab-group[skein-space-hidden] {
 }
 
 .skein-se-icons {
+  /* One page of nine columns by five rows: it never scrolls. */
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
-  gap: 2px;
-  max-height: 176px;
-  overflow: auto;
+  grid-template-columns: repeat(9, 1fr);
+  grid-auto-rows: 36px;
+  align-content: start;
+  gap: 3px;
+  height: calc(5 * 36px + 4 * 3px);
+  overflow: hidden;
   padding: 2px;
-  scrollbar-width: thin;
 }
 
-.skein-se-icon-cat {
-  grid-column: 1 / -1;
-  padding: 6px 2px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--skein-ui-muted);
+.skein-se-icon-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
 
-  &[hidden] {
-    display: none;
+.skein-se-icon-tab {
+  appearance: none;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  font-size: 11.5px !important;
+  font-weight: 500;
+  opacity: 0.8;
+  transition: background-color 120ms ease, opacity 120ms ease;
+
+  &:hover {
+    opacity: 1;
+    background: var(--skein-ui-hover);
   }
+
+  &[aria-selected="true"] {
+    opacity: 1;
+    background: color-mix(in srgb, var(--skein-se-accent) 18%, transparent);
+    color: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--skein-se-accent) 50%, transparent);
+  }
+}
+
+.skein-se-icons-more {
+  min-height: 16px;
+  margin: 4px 2px 0;
+  font-size: 11.5px;
+  color: var(--skein-ui-muted);
+}
+
+.skein-se-hint {
+  margin: -2px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--skein-ui-muted);
+}
+
+.skein-se-col {
+  min-width: 0;
 }
 
 .skein-se-icon {
@@ -3455,8 +3532,8 @@ tab-group[skein-space-hidden] {
 
 .skein-se-theme {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   align-items: center;
 
   > .skein-se-segmented {
@@ -3506,6 +3583,7 @@ tab-group[skein-space-hidden] {
 
   > button {
     flex: 1;
+    min-width: 0;
     height: 28px;
     border: none;
     border-radius: 7px;
