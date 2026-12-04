@@ -216,6 +216,18 @@ tab-group[skein-space-hidden] {
   display: none;
 }
 
+/* Windows sizes chrome text from its 9pt system font (12px at 100%), Linux
+ * from a 14px one; Skein's own labels are fixed sizes set against 14px tabs.
+ * Scale the tab list so the two match by default while still following the
+ * user's Windows text size. */
+@media (-moz-platform: windows) {
+  sidebar-main,
+  #TabsToolbar,
+  #skein-strip {
+    font-size: calc(1em * 7 / 6);
+  }
+}
+
 /* Nested folders (SkeinSidebar): a subfolder of a collapsed folder is out of
  * sight; in the full sidebar each level steps in. */
 tab-group[skein-folder-hidden] {
