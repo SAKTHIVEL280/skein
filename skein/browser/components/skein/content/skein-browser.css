@@ -3811,6 +3811,19 @@ tab-group[skein-space-hidden] {
   > .skein-se-icon {
     fill: currentColor;
   }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.skein-se-new-container > .skein-se-icons-more:empty {
+  display: none;
+}
+
+.skein-se-new-container > .skein-se-search {
+  flex: none;
+  height: 32px;
 }
 
 .skein-se-primary,

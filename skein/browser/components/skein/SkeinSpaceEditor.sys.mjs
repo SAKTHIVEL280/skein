@@ -36,6 +36,9 @@ const CONTAINER_COLORS = {
   pink: "#ff4bda",
   purple: "#af51f5",
 };
+/** Firefox's own icons resolve to resource://usercontext-content/, Skein's
+ * ("skein-<id>") to the Skein icon set. */
+const containerIconURL = icon => lazy.ContextualIdentityService.getContainerIconURL(icon) || "resource://usercontext-content/circle.svg";
 const CONTAINER_ICONS = ["fingerprint", "briefcase", "dollar", "cart", "vacation", "gift", "food", "fruit", "pet", "tree", "chill", "circle", "fence"];
 
 export const SkeinSpaceEditor = {
@@ -231,12 +234,21 @@ export const SkeinSpaceEditor = {
       b.dataset.key = key;
       ncColors.append(b);
     }
+    const ncIconButton = (key, label) => {
+      const b = h("button", "skein-se-icon small", { type: "button", role: "radio", title: label, "aria-label": label, onclick: () => ((nc.icon = key), renderNc()) });
+      b.style.backgroundImage = `url("${containerIconURL(key)}")`;
+      b.dataset.key = key;
+      return b;
+    };
     for (const icon of CONTAINER_ICONS) {
-      const b = h("button", "skein-se-icon small", { type: "button", role: "radio", title: icon, "aria-label": icon, onclick: () => ((nc.icon = icon), renderNc()) });
-      b.style.backgroundImage = `url("resource://usercontext-content/${icon}.svg")`;
-      b.dataset.key = icon;
-      ncIcons.append(b);
+      ncIcons.append(ncIconButton(icon, icon));
     }
+    // Every Skein icon is a container icon too (patch 0007): search them.
+    const NC_PAGE = 24;
+    const ncSearch = h("input", "skein-se-search", { type: "search", placeholder: `Search ${ICONS.length} more icons`, "aria-label": "Search more container icons" });
+    const ncMore = h("div", "skein-se-nc-icons more", { role: "radiogroup", "aria-label": "More container icons" });
+    const ncMoreNote = h("p", "skein-se-icons-more");
+    ncSearch.addEventListener("input", () => renderNc());
     const ncCreate = h("button", "skein-se-primary", {
       type: "button",
       text: "Create container",
@@ -251,6 +263,7 @@ export const SkeinSpaceEditor = {
           draft.containerId = identity.userContextId;
         }
         ncName.value = "";
+        ncSearch.value = "";
         newContainer.hidden = true;
         renderContainers();
         sync();
@@ -259,12 +272,23 @@ export const SkeinSpaceEditor = {
     const ncCancel = h("button", "skein-se-secondary", { type: "button", text: "Cancel", onclick: () => ((newContainer.hidden = true), renderContainers()) });
     const ncButtons = h("div", "skein-se-row end");
     ncButtons.append(ncCancel, ncCreate);
-    newContainer.append(ncName, ncColors, ncIcons, ncButtons);
+    newContainer.append(ncName, ncColors, ncIcons, ncSearch, ncMore, ncMoreNote, ncButtons);
     const renderNc = () => {
       for (const b of ncColors.children) {
         b.setAttribute("aria-checked", b.dataset.key === nc.color);
       }
-      for (const b of ncIcons.children) {
+      const q = ncSearch.value.trim().toLowerCase();
+      const words = q.split(/\s+/);
+      const found = q ? ICONS.filter(([id, cat, w]) => words.every(x => `${id.replace(/-/g, " ")} ${w} ${cat}`.toLowerCase().includes(x))) : [];
+      const shown = found.slice(0, NC_PAGE).map(([id]) => id);
+      // A chosen Skein icon stays in view after the search is cleared.
+      if (nc.icon.startsWith("skein-") && !shown.includes(nc.icon.slice(6))) {
+        shown.unshift(nc.icon.slice(6));
+      }
+      ncMore.replaceChildren(...shown.map(id => ncIconButton(`skein-${id}`, id.replace(/-/g, " "))));
+      ncMore.hidden = !shown.length;
+      ncMoreNote.textContent = q && !found.length ? "No icon matches" : found.length > NC_PAGE ? `${found.length - NC_PAGE} more: refine the search` : "";
+      for (const b of [...ncIcons.children, ...ncMore.children]) {
         b.setAttribute("aria-checked", b.dataset.key === nc.icon);
         b.style.color = CONTAINER_COLORS[nc.color];
       }
@@ -274,7 +298,7 @@ export const SkeinSpaceEditor = {
         const b = h("button", "skein-se-chip container", { type: "button", role: "radio", "aria-checked": draft.containerId === userContextId, onclick: () => ((draft.containerId = userContextId), renderContainers()) });
         if (icon) {
           const dot = h("span", "skein-se-chip-icon");
-          dot.style.backgroundImage = `url("resource://usercontext-content/${icon}.svg")`;
+          dot.style.backgroundImage = `url("${containerIconURL(icon)}")`;
           dot.style.color = CONTAINER_COLORS[color] || "currentColor";
           b.append(dot);
         }

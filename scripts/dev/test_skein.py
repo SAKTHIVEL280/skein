@@ -1529,6 +1529,37 @@ def main():
             }, 400);
           }, 500);""")
         check("spaces: the editor makes a space with an icon, colour and theme", r["created"] and r["icons"] > 100 and r["swatches"] >= 28 and r["icon"] == "flask-conical" and r["color"] == "violet" and r["theme"] == "vivid" and r["closed"], str(r))
+        r = b.chrome_async(SP + """
+          const [resolve] = arguments;
+          try {
+            SP.openEditor(window, null);
+            setTimeout(() => {
+              const form = document.querySelector(".skein-se-new-container");
+              document.querySelector(".skein-se-chip.add").click();
+              const name = form.querySelector("input[type=text]"), search = form.querySelector(".skein-se-search");
+              name.value = "Travel test";
+              search.value = "plane"; search.dispatchEvent(new Event("input"));
+              const results = form.querySelectorAll(".skein-se-nc-icons.more .skein-se-icon").length;
+              form.querySelector('.skein-se-nc-icons.more .skein-se-icon[aria-label="plane"]').click();
+              const searchH = search.getBoundingClientRect().height;
+              form.querySelector(".skein-se-primary").click();
+              const id = ContextualIdentityService.getPublicIdentities().find(i => i.name === "Travel test");
+              const chip = [...document.querySelectorAll(".skein-se-chip.container")].find(c => c.textContent.includes("Travel test"));
+              const probe = document.createXULElement("box");
+              probe.className = "identity-icon-" + id?.icon;
+              document.documentElement.append(probe);
+              const out = { icon: id?.icon, results, searchH, url: ContextualIdentityService.getContainerIconURL(id?.icon), builtinUrl: ContextualIdentityService.getContainerIconURL("fingerprint"),
+                badUrl: ContextualIdentityService.getContainerIconURL("skein-../x"), chip: chip?.querySelector(".skein-se-chip-icon")?.style.backgroundImage,
+                cls: getComputedStyle(probe).getPropertyValue("--identity-icon"), selected: chip?.getAttribute("aria-checked") };
+              probe.remove();
+              const { SkeinSpaceEditor } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaceEditor.sys.mjs");
+              SkeinSpaceEditor.close(window, { restoreFocus: false });
+              if (id) ContextualIdentityService.remove(id.userContextId);
+              resolve(out);
+            }, 500);
+          } catch (e) { resolve({ error: String(e) }); }""")
+        icon_url = "chrome://browser/content/skein/icons/plane.svg"
+        check("containers (3.5): a new container can take any of the 388 Skein icons, found by search; Firefox's menus and the editor show it", r.get("icon") == "skein-plane" and r["url"] == icon_url and icon_url in r["cls"] and icon_url in (r["chip"] or "") and r["builtinUrl"].startswith("resource://usercontext-content/") and r["badUrl"] is None and 0 < r["results"] <= 24 and r["searchH"] >= 30 and r["selected"] == "true", str(r))
 
         # ------------------------- sidebar address field, Firefox's own panels
         r = b.chrome("""

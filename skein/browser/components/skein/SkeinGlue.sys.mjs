@@ -24,7 +24,20 @@ function loadBuiltinSheet(win) {
   if (!win._skeinBuiltinSheet) {
     win._skeinBuiltinSheet = true;
     win.windowUtils.loadSheetUsingURIString(BUILTIN_SHEET, win.windowUtils.AUTHOR_SHEET);
+    win.windowUtils.loadSheetUsingURIString(containerIconSheet(), win.windowUtils.AUTHOR_SHEET);
   }
+}
+
+/** Containers may use any Skein icon ("skein-<id>", patch 0007); Firefox's
+ * menus and address bar find a container's icon through these classes. */
+let containerIconSheetURI = "";
+function containerIconSheet() {
+  if (!containerIconSheetURI) {
+    const { ICONS, ICON_BASE } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinIcons.sys.mjs");
+    const rules = ICONS.map(([id]) => `.identity-icon-skein-${id}{--identity-icon:url("${ICON_BASE}${id}.svg")}`).join("\n");
+    containerIconSheetURI = "data:text/css;charset=utf-8," + encodeURIComponent(rules);
+  }
+  return containerIconSheetURI;
 }
 
 function guard(label, fn) {

@@ -1,0 +1,55 @@
+diff --git i/browser/components/preferences/dialogs/containers.js w/browser/components/preferences/dialogs/containers.js
+index 6225e41204..f6b6476a90 100644
+--- i/browser/components/preferences/dialogs/containers.js
++++ w/browser/components/preferences/dialogs/containers.js
+@@ -51,12 +51,19 @@ class ContainerDialog {
+       color => `identity-icon-circle identity-color-${color}`,
+       color => ContextualIdentityService.getContainerColorLabel(color)
+     );
++    // Skein: keep a container's Skein icon (patch 0007) selectable here.
++    let icons = ContextualIdentityService.containerIcons;
++    if (this.identity.icon?.startsWith("skein-")) {
++      icons = [...icons, this.identity.icon];
++    }
+     this._buildSwatches(
+       document.getElementById("iconSwatches"),
+       this.identity.icon,
+-      ContextualIdentityService.containerIcons,
++      icons,
+       icon => `identity-icon-${icon}`,
+-      icon => ContextualIdentityService.getContainerIconLabel(icon)
++      icon =>
++        ContextualIdentityService.getContainerIconLabel(icon) ||
++        icon.slice(6).replace(/-/g, " ")
+     );
+     this.validate();
+   }
+@@ -73,6 +80,12 @@ class ContainerDialog {
+ 
+       let icon = document.createElement("span");
+       icon.className = `userContext-icon ${iconClass(value)}`;
++      if (value.startsWith("skein-")) {
++        icon.style.setProperty(
++          "--identity-icon",
++          `url("${ContextualIdentityService.getContainerIconURL(value)}")`
++        );
++      }
+ 
+       item.append(icon);
+       picker.append(item);
+diff --git i/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs w/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
+index ad94dece6e..72f987f63a 100644
+--- i/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
++++ w/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
+@@ -707,6 +707,11 @@ _ContextualIdentityService.prototype = {
+   },
+ 
+   getContainerIconURL(icon) {
++    // Skein: a container can use any of Skein's line icons, stored as
++    // "skein-<id>" (SkeinGlue adds the matching .identity-icon-skein-* rules).
++    if (typeof icon == "string" && /^skein-[a-z0-9-]+$/.test(icon)) {
++      return `chrome://browser/content/skein/icons/${icon.slice(6)}.svg`;
++    }
+     if (!CONTAINER_ICONS.some(entry => entry.name === icon)) {
+       return null;
+     }

@@ -29,6 +29,7 @@ The component hooks into browser windows through the category manager
 | `0004-vendor-and-normandy.patch` | `browser/moz.configure` | `MOZ_APP_VENDOR` "Mozilla" -> "Skein" (profile location, no Mozilla naming); `MOZ_NORMANDY` off (no remote studies/experiments client in the build). `MOZ_APP_ID` is deliberately unchanged so add-ons that target Firefox install. |
 | `0005-firefox-in-user-agent.patch` | `toolkit/moz.configure` | User agent ends in `Firefox/<version>` instead of `Skein/<version>` (same as Zen and LibreWolf). Google and other sites serve a reduced page, without widgets such as the speed test, to browsers they do not recognise. |
 | `0006-settings-without-firefox-art.patch` | `browser/components/preferences/main.js`, `preferences.js` | Settings shows no Firefox mascot on the default-browser card, and the About entry uses the Skein glyph instead of the Firefox logo. |
+| `0007-container-icons-from-skein.patch` | `toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs`, `browser/components/preferences/dialogs/containers.js` | A container can use any Skein icon, stored as `skein-<id>`: `getContainerIconURL` maps it to `chrome://browser/content/skein/icons/<id>.svg`, and Firefox's container dialog keeps such an icon as a selectable swatch instead of losing it. The `.identity-icon-skein-*` classes Firefox's menus use are added in browser windows by `SkeinGlue`. |
 
 `scripts/apply.sh` also replaces the hard-coded product name in
 `browser/locales/en-US/chrome/overrides/appstrings.properties` (network error
