@@ -1,0 +1,17 @@
+diff --git i/mozglue/misc/PreXULSkeletonUI.cpp w/mozglue/misc/PreXULSkeletonUI.cpp
+index 2135283774..17b97170b2 100644
+--- i/mozglue/misc/PreXULSkeletonUI.cpp
++++ w/mozglue/misc/PreXULSkeletonUI.cpp
+@@ -1859,6 +1859,12 @@ static Result<Ok, PreXULSkeletonUIError> CreateAndStorePreXULSkeletonUIImpl(
+   if (!enabledResult.unwrap()) {
+     return Err(PreXULSkeletonUIError::Disabled);
+   }
++  // Skein: the skeleton is Firefox's horizontal tab strip, never Skein's
++  // layout, so it stays off even when the registry still has it on from an
++  // earlier build. Everything above (COM, the ntdll thunk) still runs.
++  if (enabledResult.unwrap()) {
++    return Err(PreXULSkeletonUIError::Disabled);
++  }
+   sPreXULSkeletonUIEnabled = true;
+ 
+   MOZ_ASSERT(!sAnimatedRects);
