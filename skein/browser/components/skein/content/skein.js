@@ -247,7 +247,8 @@ async function renderHistory() {
           "span",
           { class: "grow" },
           `${new Date(snapshot.time).toLocaleString()}${snapshot.current ? " (current)" : ""}`,
-          el("span", { class: "sub" }, snapshot.enabled.length ? `Skills: ${snapshot.enabled.join(", ")}` : "No skills enabled")
+          snapshot.sessionStart ? el("span", { class: "chip restore-point" }, "Before an agent session") : "",
+          el("span", { class: "sub" }, `${snapshot.enabled.length ? `Skills: ${snapshot.enabled.join(", ")}` : "No skills enabled"}${snapshot.grouped > 1 ? ` · ${snapshot.grouped} quick changes in one` : ""}`)
         ),
         el("button", { onclick: () => showDiff(snapshot, snapshots[index + 1]) }, "Show changes"),
         el("button", { disabled: snapshot.current, onclick: () => SkeinCustomization.rollback(snapshot.id) }, "Restore")

@@ -434,6 +434,11 @@ def main():
           // sidebar (no title), which opens the new-tab bar.
           const out = { placeholder: sel.hasAttribute("skein-empty") && getComputedStyle(sel).display !== "none" && getComputedStyle(sel.querySelector(".tab-label")).opacity === "0",
                         urlbarClosed: !gURLBar.hasAttribute("breakout-extend") };
+          sel.querySelector(".tab-label-container").dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+          out.clickOpens = document.documentElement.hasAttribute("skein-newtab-mode");
+          document.documentElement.removeAttribute("skein-newtab-mode");
+          gURLBar.handleRevert();
+          gBrowser.selectedBrowser.focus();
           const t = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
           gBrowser.selectedTab = t;
           gBrowser.removeTab(t);
@@ -444,6 +449,31 @@ def main():
         """)
         check("spaces: an empty space shows the empty page, not a New Tab that grabs the address bar", h["placeholder"] and h["urlbarClosed"], str(h))
         check("spaces: closing a space's last tab stays in that space", h["stayed"], str(h))
+        check("empty row (6.2): clicking it opens the floating new-tab bar", h["clickOpens"], str(h))
+
+        h = b.chrome_async("""
+          const [resolve] = arguments;
+          const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
+          SkeinFocus.showBar(window);
+          const rect = () => { const r = gURLBar.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(","); };
+          setTimeout(() => {
+            const before = rect();
+            gURLBar.inputField.focus();
+            gURLBar.value = "moz";
+            gURLBar.startQuery({ searchString: "moz" });
+            setTimeout(() => {
+              const view = gURLBar.querySelector(".urlbarView");
+              const out = { before, after: rect(), viewShown: !!view && getComputedStyle(view).display !== "none",
+                            trending: Services.prefs.getBoolPref("browser.urlbar.suggest.trending"), recent: Services.prefs.getBoolPref("browser.urlbar.suggest.recentsearches"),
+                            autofill: Services.prefs.getBoolPref("browser.urlbar.autoFill") };
+              document.documentElement.removeAttribute("skein-newtab-mode");
+              gURLBar.handleRevert();
+              gBrowser.selectedBrowser.focus();
+              resolve(out);
+            }, 900);
+          }, 500);
+        """)
+        check("new-tab bar (6.1): same size and place while typing, no result list, no trending or recent searches, autofill on", h["before"] == h["after"] and not h["viewShown"] and not h["trending"] and not h["recent"] and h["autofill"], str(h))
 
         h = b.chrome("""
           gURLBar.focus();
@@ -1459,17 +1489,21 @@ def main():
 
         # ---------------------------------- customization: agent experience
         from importlib import import_module  # noqa: F401
+        seen_pending = []
         def ask(dry=False, timeout=10):
             rid = os.urandom(4).hex()
             write(".request.json", {"id": rid, "dryRun": dry})
             deadline = time.time() + timeout
             while time.time() < deadline:
-                time.sleep(0.15)
+                time.sleep(0.05)
                 try:
                     d = json.load(open(os.path.join(CUSTOM, ".dry-run.json" if dry else ".status.json")))
                 except Exception:
                     continue
                 if d.get("request") == rid:
+                    if d.get("state") == "pending":
+                        seen_pending.append(rid)
+                        continue
                     return d
             return None
         skill("calm", ["css"], chrome_css=".tab-label { font-weight: 600; }\n")
@@ -1484,6 +1518,57 @@ def main():
         bar = b.chrome("const bar = document.getElementById('skein-topbar'); return new Promise(r => setTimeout(() => r(Math.round(bar.getBoundingClientRect().bottom)), 600))")
         check("agent: a skill that leaves the top bar stuck on screen is rolled back and reported", d and d["state"] == "integrity-failed" and d["integrity"][0]["selector"] == "#skein-topbar" and d.get("fallback") and bar <= 6, f"{d} bar bottom {bar}")
         shutil.rmtree(os.path.join(CUSTOM, "skills", "stuck"))
+
+        # Bug report 2, 14.2 item 4: a glass skill that traps the footer at the
+        # top of the sidebar, over the address row, is caught and rolled back.
+        skill("glassbar", ["css"], chrome_css="#sidebar-container { backdrop-filter: blur(12px); transform: translateZ(0); }\n#skein-sidebar-footer { position: absolute !important; top: 50px !important; inset-inline: 0 !important; }\n")
+        enable("calm", "glassbar")
+        d = ask()
+        foot = [p for p in (d or {}).get("integrity", []) if p["selector"] in ("#skein-sidebar-footer", "#skein-spaces-widget")]
+        check("integrity (14.2.4): footer controls moved over the address row are caught and rolled back", d and d["state"] == "integrity-failed" and foot, str(d and d["integrity"]))
+        shutil.rmtree(os.path.join(CUSTOM, "skills", "glassbar"))
+
+        # 14.2 item 6: the dry run runs the live selector check.
+        skill("ghost", ["css"], chrome_css="#no-such-element-here { color: #ff0000; }\n")
+        enable("calm", "ghost")
+        d = ask(dry=True)
+        check("dry run (14.2.6): warns about a selector that matches nothing, like the live apply", d and d["ok"] and any(w["code"] == "selector-unmatched" for w in d["warnings"]), str(d))
+        shutil.rmtree(os.path.join(CUSTOM, "skills", "ghost"))
+
+        # 14.2 items 7 and 8: answered promptly with a "pending" receipt; quick
+        # changes in a row are one snapshot; the start of the session is kept.
+        before = b.chrome_async(C + "const [resolve] = arguments; C.listSnapshots().then(resolve);")
+        t0 = time.time()
+        for weight in (500, 600, 700):
+            skill("calm", ["css"], chrome_css=f".tab-label {{ font-weight: {weight}; }}\n")
+            enable("calm")
+            d = ask()
+        took = time.time() - t0
+        after = b.chrome_async(C + "const [resolve] = arguments; C.listSnapshots().then(resolve);")
+        check("apply (14.2.7): every answer comes promptly", d and d["state"] == "ok" and took < 9, f"{took:.1f}s {d and d['state']}")
+        # A request that arrives while an apply is running: a pending receipt
+        # at once, then the answer from the apply queued after it (its own id).
+        ack = b.chrome_async(C + """
+          const [resolve] = arguments;
+          (async () => {
+            await IOUtils.writeUTF8(PathUtils.join(C.dir, ".request.json"), JSON.stringify({ id: "busy1", dryRun: false }));
+            C.reload("test-busy");
+            await C._takeRequest();
+            await C._statusWrite;
+            resolve(JSON.parse(await IOUtils.readUTF8(PathUtils.join(C.dir, ".status.json"))));
+          })();
+        """)
+        deadline = time.time() + 10
+        final = None
+        while time.time() < deadline and not final:
+            time.sleep(0.1)
+            try:
+                x = json.load(open(os.path.join(CUSTOM, ".status.json")))
+                final = x if x.get("request") == "busy1" and x.get("state") != "pending" else None
+            except Exception:
+                pass
+        check("apply (14.2.7): a request during a running apply gets 'pending' at once, then its own answer", ack.get("state") == "pending" and ack.get("request") == "busy1" and final and final["state"] == "ok", f"{ack} {final and final['state']}")
+        check("snapshots (14.2.8): quick changes are one snapshot; 'before an agent session' is kept; one current", len(after) <= len(before) + 1 and after[0]["grouped"] >= 3 and any(x["sessionStart"] for x in after) and sum(1 for x in after if x["current"]) == 1, str([(x["reason"], x["grouped"], x["sessionStart"], x["current"]) for x in after[:6]]))
         recipes = b.chrome("return ChromeUtils.importESModule('moz-src:///browser/components/skein/SkeinSurface.sys.mjs').RECIPES")
         bad_recipes = []
         for rec in recipes:
@@ -1499,6 +1584,7 @@ def main():
         b.chrome("for (const p of ['skein.ui.topBar', 'skein.ui.topBarPinned', 'skein.ui.topBarJoin', 'browser.toolbars.bookmarks.visibility']) Services.prefs.clearUserPref(p)")
         check("agent: every SKILL.md recipe applies cleanly on the live window", not bad_recipes, str(bad_recipes))
         md = open(os.path.join(CUSTOM, "SKILL.md")).read()
+        check("agent docs (14.2.9): preview-off guidance, pending state, grouped history", all(x in md for x in ["ask the user to turn on", "apply one small change first", "`pending`", "Before an agent session"]), "")
         check("agent: SKILL.md maps the window (top bar, sidebar box per layout, root attributes, read-only colours) and has no made-up trigger", all(x in md for x in ["#skein-topbar", "#sidebar-container", "skein-sidebar-toolbar", "skein-compact", "--skein-active-sidebar-bg", "## Recipes", ".skein/apply.py"]) and "skein-topbar-trigger" not in md and os.path.exists(os.path.join(CUSTOM, ".skein", "apply.py")), "")
 
     failed = [n for n, ok in results if not ok]

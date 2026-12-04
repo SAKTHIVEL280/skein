@@ -22,8 +22,28 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SkeinAgentDocs: "moz-src:///browser/components/skein/SkeinAgentDocs.sys.mjs",
   SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
   clearInterval: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
+
+// A hidden, minimized or covered window paints no frames, so waiting on
+// requestAnimationFrame alone can stall an apply until the user looks at the
+// browser (bug report 2, 14.2 item 7). Never wait on it alone.
+function nextFrame(win, timeout = 150) {
+  return new Promise(resolve => {
+    const timer = lazy.setTimeout(resolve, timeout);
+    win.requestAnimationFrame(() => {
+      lazy.clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => (timer = lazy.setTimeout(() => reject(new Error("timed out")), ms)))]).finally(() => lazy.clearTimeout(timer));
+}
 
 const PREF_DIR = "skein.customization.dir";
 const PREF_SAFE_MODE = "skein.safeMode";
@@ -33,6 +53,12 @@ const MAX_FILES = 500;
 const MAX_DEPTH = 4;
 const MAX_ASSET_BYTES = 2 * 1024 * 1024;
 const MAX_SNAPSHOTS = 50;
+// Changes an agent makes (bug report 2, 14.2 item 8). A burst of them within
+// GROUP_MS is one snapshot; the state before the first change of a session
+// (no agent change for SESSION_GAP_MS) is kept as a restore point.
+const AGENT_REASONS = new Set(["request", "folder-changed"]);
+const GROUP_MS = 6000;
+const SESSION_GAP_MS = 10 * 60 * 1000;
 const TOPIC_CHANGED = "skein-customization-changed";
 
 const ASSET_MIME = {
@@ -70,6 +96,13 @@ const INTEGRITY_TARGETS = [
   // curved corners that tuck into them, are not the page.
   { selector: "browser[selected]", selectedBrowser: true, hit: true, exact: true, grid: 5, inset: 16 },
 ];
+
+/*
+ * The sidebar's core controls (bug report 2, 14.2 item 4). Skills may restyle
+ * and move them, but compared with the same window without skills none may
+ * vanish, leave the sidebar, or end up drawn over another one it was clear of.
+ */
+const LAYOUT_TARGETS = ["#skein-sidebar-footer", "#skein-spaces-widget", "#skein-space-header", "#urlbar-container", "#tabbrowser-tabs"];
 
 const KEYCODES = {
   Tab: "VK_TAB",
@@ -145,6 +178,7 @@ export const SkeinCustomization = {
   /** Per-window state: { sheetURI, keyset } */
   _windows: new WeakMap(),
   status: { state: "starting", time: 0, errors: [], warnings: [], integrity: [], enabled: [] },
+  _layoutNotes: [],
 
   /* ---------------------------------------------------------------- paths */
 
@@ -498,10 +532,19 @@ export const SkeinCustomization = {
     const id = typeof request?.id === "string" ? request.id.slice(0, 64) : "";
     if (request?.dryRun) {
       await this._dryRun(id);
-    } else {
-      this._requestId = id;
-      await this.reload("request");
+      return true;
     }
+    // Say at once that the request arrived, so a slow apply reads as
+    // "pending", not as no answer.
+    this._writeAgentStatus({ state: "pending", time: new Date().toISOString(), request: id, note: "Received; applying now. Read this file again until state is no longer pending." });
+    if (this._busy) {
+      // Answered by the apply queued after the one running now, not by it.
+      this._pendingRequestId = id;
+      this._pending = "request";
+      return true;
+    }
+    this._requestId = id;
+    await this.reload("request");
     return true;
   },
 
@@ -525,8 +568,9 @@ export const SkeinCustomization = {
         wouldEnable: result.ok ? result.resolved.enabled : [],
         changed: this._changedFiles(files),
         errors: result.errors || [],
-        warnings: result.warnings || [],
-        note: "Validation only. Layout and integrity are checked when the change is applied.",
+        // The same unmatched-selector check the live apply runs (14.2 item 6).
+        warnings: [...(result.warnings || []), ...(result.ok ? this._surfaceWarnings(result.resolved) : [])],
+        note: "Validation and selector check only. Layout and integrity are checked when the change is applied.",
       });
     } catch (e) {
       Object.assign(out, { ok: false, errors: [{ file: "", code: "internal", message: String(e) }] });
@@ -619,7 +663,7 @@ export const SkeinCustomization = {
         return;
       }
       this._appliedHash = hash;
-      const warnings = [...result.warnings, ...this._surfaceWarnings(result.resolved)];
+      const warnings = [...result.warnings, ...this._surfaceWarnings(result.resolved), ...this._layoutNotes];
       if (hash !== previous.hash) {
         await this._snapshot(files, assets, hash, reason);
       }
@@ -632,6 +676,10 @@ export const SkeinCustomization = {
       if (this._pending) {
         const pending = this._pending;
         this._pending = null;
+        if (this._pendingRequestId !== undefined) {
+          this._requestId = this._pendingRequestId;
+          this._pendingRequestId = undefined;
+        }
         this.reload(pending);
       }
     }
@@ -664,7 +712,7 @@ export const SkeinCustomization = {
       } catch (e) {
         layout = { error: String(e) };
       }
-      const preview = await this._writePreview().catch(() => null);
+      const previewOn = Services.prefs.getBoolPref(PREF_PREVIEW, false);
       const forAgent = {
         state: this.status.state,
         time: new Date(this.status.time).toISOString(),
@@ -676,10 +724,22 @@ export const SkeinCustomization = {
         integrity: this.status.integrity,
         ...(this.status.fallback ? { fallback: this.status.fallback } : {}),
         layout,
-        preview,
+        preview: previewOn ? "pending" : null,
       };
+      // The answer first; the picture, which takes a frame or two, after.
       await IOUtils.writeUTF8(PathUtils.join(this.dir, ".status.json"), JSON.stringify(forAgent, null, 2) + "\n");
+      const preview = await this._writePreview().catch(() => null);
+      if (previewOn) {
+        forAgent.preview = preview;
+        await IOUtils.writeUTF8(PathUtils.join(this.dir, ".status.json"), JSON.stringify(forAgent, null, 2) + "\n");
+      }
     };
+    this._statusWrite = (this._statusWrite || Promise.resolve()).then(write).catch(() => {});
+  },
+
+  /** Write .status.json for the agent in order with every other status write. */
+  _writeAgentStatus(data) {
+    const write = () => IOUtils.writeUTF8(PathUtils.join(this.dir, ".status.json"), JSON.stringify(data, null, 2) + "\n");
     this._statusWrite = (this._statusWrite || Promise.resolve()).then(write).catch(() => {});
   },
 
@@ -777,11 +837,12 @@ export const SkeinCustomization = {
       return null;
     }
     // Let the change paint first.
-    await new Promise(r => win.requestAnimationFrame(() => win.setTimeout(r, 120)));
+    await nextFrame(win);
+    await new Promise(r => lazy.setTimeout(r, 120));
     const doc = win.document;
     const scale = Math.min(1, 1280 / win.innerWidth);
     const area = new win.DOMRect(0, 0, win.innerWidth, win.innerHeight);
-    const bitmap = await win.browsingContext.currentWindowGlobal.drawSnapshot(area, scale, "rgb(128, 128, 128)");
+    const bitmap = await withTimeout(win.browsingContext.currentWindowGlobal.drawSnapshot(area, scale, "rgb(128, 128, 128)"), 3000);
     const canvas = new win.OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext("2d");
     ctx.drawImage(bitmap, 0, 0);
@@ -858,16 +919,30 @@ export const SkeinCustomization = {
       this._applyPrefs(this._prefTargets(this._resolvedFor(lazy.SkeinSpaces.activeSpaceName(win))));
     }
     this._applyToWindow(win);
-    // A per-space skill set was validated at load; still re-check the live window.
+    // A per-space skill set was validated at load; still re-check the live
+    // window. A check belongs to one switch: once another switch happens its
+    // result is stale (it may have read a frame in between), and a failed
+    // pixel check is confirmed once before the skill comes off.
+    const gen = (this._spaceCheckGen = (this._spaceCheckGen || 0) + 1);
+    const current = () => gen === this._spaceCheckGen && !win.closed;
     const fail = problems => {
-      if (problems.length) {
+      if (problems.length && current()) {
         this._removeSheet(win);
         this._setStatus({ ...this.status, state: "integrity-failed", integrity: problems });
       }
       return !!problems.length;
     };
+    this._layoutNotes = [];
     if (!fail(this._checkWindow(win))) {
-      this._checkText(win).then(fail);
+      this._checkText(win).then(async problems => {
+        if (!problems.length || !current()) {
+          return;
+        }
+        await new Promise(r => win.setTimeout(r, 250));
+        if (current()) {
+          fail(await this._checkText(win));
+        }
+      });
     }
   },
 
@@ -1193,6 +1268,88 @@ export const SkeinCustomization = {
     return "ok";
   },
 
+  /** Where each core sidebar control is, and whether it can be seen. */
+  _measureLayout(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const out = { sidebar: null, items: new Map() };
+    if (!root.hasAttribute("skein-vertical") || root.hasAttribute("skein-sidebar-hidden")) {
+      return out;
+    }
+    const box = el => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const sidebar = doc.querySelector(root.hasAttribute("skein-sidebar-toolbar") ? "#sidebar-container" : "sidebar-main");
+    if (sidebar) {
+      out.sidebar = box(sidebar);
+    }
+    for (const selector of LAYOUT_TARGETS) {
+      const el = doc.querySelector(selector);
+      if (!el) {
+        continue;
+      }
+      const rect = box(el);
+      let state = rect.width < 4 || rect.height < 4 ? "collapsed" : "ok";
+      for (let node = el; state === "ok" && node && node.nodeType === 1; node = node.flattenedTreeParentNode) {
+        const cs = win.getComputedStyle(node);
+        if (cs.display === "none" || cs.visibility !== "visible") {
+          state = "hidden";
+        } else if (parseFloat(cs.opacity) < 0.5) {
+          state = "transparent";
+        }
+      }
+      out.items.set(selector, { el, rect, state });
+    }
+    return out;
+  },
+
+  /** Problems (and notes on big moves) between two _measureLayout results. */
+  _compareLayout(before, after) {
+    const problems = [];
+    const notes = [];
+    const area = r => Math.max(0, r.width) * Math.max(0, r.height);
+    const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const inside = (r, s) => s && r.left >= s.left - 2 && r.right <= s.right + 2 && r.top >= s.top - 2 && r.bottom <= s.bottom + 2;
+    const ok = [...before.items].filter(([sel, b]) => b.state === "ok" && after.items.get(sel));
+    for (const [selector, b] of ok) {
+      const a = after.items.get(selector);
+      if (a.state !== "ok") {
+        problems.push({ selector, problem: a.state });
+        continue;
+      }
+      if (inside(b.rect, before.sidebar) && !inside(a.rect, after.sidebar)) {
+        problems.push({ selector, problem: "left the sidebar (position, inset or transform on it or an ancestor probably moved it)" });
+        continue;
+      }
+      const dy = Math.round(Math.abs(a.rect.top - b.rect.top));
+      const dx = Math.round(Math.abs(a.rect.left - b.rect.left));
+      if (dy > 40 || dx > 40) {
+        notes.push({ file: "", code: "layout-moved", message: `${selector} is ${Math.max(dx, dy)}px from where Skein puts it. If that is not intended, look for position, inset, transform or backdrop-filter on it or its ancestors.` });
+      }
+    }
+    for (let i = 0; i < ok.length; i++) {
+      for (let j = i + 1; j < ok.length; j++) {
+        const [s1, b1] = ok[i];
+        const [s2, b2] = ok[j];
+        if (b1.el.contains(b2.el) || b2.el.contains(b1.el)) {
+          continue;
+        }
+        const a1 = after.items.get(s1);
+        const a2 = after.items.get(s2);
+        if (a1.state !== "ok" || a2.state !== "ok") {
+          continue;
+        }
+        const small = Math.min(area(a1.rect), area(a2.rect));
+        const was = Math.min(area(b1.rect), area(b2.rect));
+        if (small > 0 && overlap(a1.rect, a2.rect) > 0.2 * small && overlap(b1.rect, b2.rect) <= 0.05 * was) {
+          problems.push({ selector: s1, problem: `now drawn over ${s2} (without skills they do not overlap)` });
+        }
+      }
+    }
+    return { problems, notes };
+  },
+
   /**
    * Is each auto-hiding bar tucked away right now? "hidden", "shown", or
    * absent when it cannot tell (pinned, switched off, pointer on it).
@@ -1263,9 +1420,13 @@ export const SkeinCustomization = {
       win.document.documentElement.setAttribute("skein-integrity-probe", "true");
       const baseline = this._measure(win);
       const revealBefore = this._revealState(win);
+      const layoutBefore = this._measureLayout(win);
       utils.loadSheetUsingURIString(state.sheetURI, utils.AUTHOR_SHEET);
       const after = this._measure(win);
       const revealAfter = this._revealState(win);
+      const layout = this._compareLayout(layoutBefore, this._measureLayout(win));
+      problems.push(...layout.problems);
+      this._layoutNotes.push(...layout.notes);
       for (const [selector, before] of baseline) {
         const now = after.get(selector);
         if (before === "ok" && now !== "ok") {
@@ -1310,7 +1471,8 @@ export const SkeinCustomization = {
     try {
       utils.loadSheetUsingURIString(still, utils.AGENT_SHEET);
       // Let a space switch finish painting first.
-      await new Promise(r => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+      await nextFrame(win);
+      await nextFrame(win);
       return await this._textLegibilityNow(win);
     } finally {
       try {
@@ -1329,7 +1491,7 @@ export const SkeinCustomization = {
         return null;
       }
       const area = new win.DOMRect(rect.left, rect.top, Math.min(rect.width, 240), rect.height);
-      const bitmap = await win.browsingContext.currentWindowGlobal.drawSnapshot(area, 1, "rgb(255, 255, 255)");
+      const bitmap = await withTimeout(win.browsingContext.currentWindowGlobal.drawSnapshot(area, 1, "rgb(255, 255, 255)"), 2000);
       const canvas = new win.OffscreenCanvas(bitmap.width, bitmap.height);
       const ctx = canvas.getContext("2d");
       ctx.drawImage(bitmap, 0, 0);
@@ -1400,6 +1562,7 @@ export const SkeinCustomization = {
   },
 
   _checkAllWindows() {
+    this._layoutNotes = [];
     const problems = [];
     for (const win of lazy.BrowserWindowTracker.orderedWindows) {
       // Customize mode and DOM fullscreen legitimately rearrange the chrome.
@@ -1449,10 +1612,39 @@ export const SkeinCustomization = {
     };
     try {
       await IOUtils.makeDirectory(this.snapshotDir, { createAncestors: true });
+      const list = async () => (await IOUtils.getChildren(this.snapshotDir)).filter(p => p.endsWith(".json")).sort();
+      if (AGENT_REASONS.has(reason)) {
+        const lastPath = (await list()).at(-1);
+        const last = lastPath ? JSON.parse(await IOUtils.readUTF8(lastPath)) : null;
+        if (last && time - (this._lastAgentChange || 0) > SESSION_GAP_MS) {
+          if (!last.sessionStart) {
+            last.sessionStart = true;
+            await IOUtils.writeUTF8(lastPath, JSON.stringify(last));
+          }
+        } else if (last && AGENT_REASONS.has(last.reason) && !last.sessionStart && time - last.time < GROUP_MS) {
+          data.grouped = (last.grouped || 1) + 1;
+          await IOUtils.remove(lastPath);
+        }
+        this._lastAgentChange = time;
+      }
       await IOUtils.writeUTF8(PathUtils.join(this.snapshotDir, id + ".json"), JSON.stringify(data));
-      const all = (await IOUtils.getChildren(this.snapshotDir)).filter(p => p.endsWith(".json")).sort();
-      for (const old of all.slice(0, Math.max(0, all.length - MAX_SNAPSHOTS))) {
-        await IOUtils.remove(old);
+      const all = await list();
+      let excess = all.length - MAX_SNAPSHOTS;
+      // Oldest first, restore points last.
+      for (const pass of [false, true]) {
+        for (const old of all) {
+          if (excess <= 0) {
+            break;
+          }
+          let start = false;
+          try {
+            start = !!JSON.parse(await IOUtils.readUTF8(old)).sessionStart;
+          } catch (e) {}
+          if (start === pass && old !== all.at(-1)) {
+            await IOUtils.remove(old);
+            excess--;
+          }
+        }
       }
     } catch (e) {
       console.error("Skein: could not write snapshot", e);
@@ -1474,7 +1666,9 @@ export const SkeinCustomization = {
         try {
           enabled = JSON.parse(data.files["skein.json"] || "{}").enabled || [];
         } catch (e) {}
-        out.push({ id: data.id, time: data.time, hash: data.hash, reason: data.reason, enabled, current: data.hash === this._appliedHash });
+        // Only the newest snapshot of what is applied is "current".
+        const current = data.hash === this._appliedHash && !out.some(o => o.current);
+        out.push({ id: data.id, time: data.time, hash: data.hash, reason: data.reason, enabled, current, sessionStart: !!data.sessionStart, grouped: data.grouped || 1 });
       } catch (e) {}
     }
     return out;

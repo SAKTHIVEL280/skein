@@ -906,3 +906,8 @@ main {
     padding: 24px 16px 56px;
   }
 }
+
+.restore-point {
+  margin-inline-start: 8px;
+  background: color-mix(in srgb, var(--color-accent-primary) 16%, transparent);
+}

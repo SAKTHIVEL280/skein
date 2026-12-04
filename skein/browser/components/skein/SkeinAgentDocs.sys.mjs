@@ -33,19 +33,30 @@ answer = os.path.join(here, ".dry-run.json" if dry else ".status.json")
 with open(os.path.join(here, ".request.json.tmp"), "w") as f:
     json.dump({"id": rid, "dryRun": dry}, f)
 os.replace(os.path.join(here, ".request.json.tmp"), os.path.join(here, ".request.json"))
-deadline = time.time() + 15
-while time.time() < deadline:
+start = time.time()
+received = told = False
+while time.time() - start < 60:
     time.sleep(0.2)
     try:
         with open(answer) as f:
             data = json.load(f)
     except Exception:
         continue
-    if data.get("request") == rid:
-        print(json.dumps(data, indent=2))
-        ok = data.get("ok") if dry else data.get("state") in ("ok", "empty")
-        sys.exit(0 if ok else 1)
-print("Skein did not answer within 15 seconds. Is it running?", file=sys.stderr)
+    if data.get("request") != rid:
+        continue
+    received = True
+    if data.get("state") == "pending" or (data.get("preview") == "pending" and time.time() - start < 20):
+        if not told and time.time() - start > 5:
+            print("Still pending: Skein has the request and is applying it.", file=sys.stderr)
+            told = True
+        continue
+    print(json.dumps(data, indent=2))
+    ok = data.get("ok") if dry else data.get("state") in ("ok", "empty")
+    sys.exit(0 if ok else 1)
+if received:
+    print("Still pending after 60 seconds: Skein received the request but has not finished. Read .status.json again later.", file=sys.stderr)
+    sys.exit(3)
+print("Skein did not answer within 60 seconds. Is it running?", file=sys.stderr)
 sys.exit(2)
 `;
 
@@ -62,19 +73,30 @@ const id = randomBytes(6).toString("hex");
 const answer = join(here, dry ? ".dry-run.json" : ".status.json");
 writeFileSync(join(here, ".request.json.tmp"), JSON.stringify({ id, dryRun: dry }));
 renameSync(join(here, ".request.json.tmp"), join(here, ".request.json"));
-const deadline = Date.now() + 15000;
+const start = Date.now();
+let received = false;
+let told = false;
 const tick = () => {
   let data = null;
   try {
     data = JSON.parse(readFileSync(answer, "utf8"));
   } catch {}
+  const elapsed = Date.now() - start;
   if (data?.request === id) {
-    console.log(JSON.stringify(data, null, 2));
-    process.exit((dry ? data.ok : ["ok", "empty"].includes(data.state)) ? 0 : 1);
+    received = true;
+    if (data.state === "pending" || (data.preview === "pending" && elapsed < 20000)) {
+      if (!told && elapsed > 5000) {
+        console.error("Still pending: Skein has the request and is applying it.");
+        told = true;
+      }
+    } else {
+      console.log(JSON.stringify(data, null, 2));
+      process.exit((dry ? data.ok : ["ok", "empty"].includes(data.state)) ? 0 : 1);
+    }
   }
-  if (Date.now() > deadline) {
-    console.error("Skein did not answer within 15 seconds. Is it running?");
-    process.exit(2);
+  if (elapsed > 60000) {
+    console.error(received ? "Still pending after 60 seconds: Skein received the request but has not finished. Read .status.json again later." : "Skein did not answer within 60 seconds. Is it running?");
+    process.exit(received ? 3 : 2);
   }
   setTimeout(tick, 200);
 };
@@ -180,8 +202,10 @@ Surface version ${SURFACE_VERSION}, Skein base ${BASE_VERSION}.
    \`spaces.<name>.enabled\` applies only while that space is active.
 4. Run \`python3 .skein/apply.py\` (or \`node .skein/apply.mjs\`). It asks
    Skein to apply the folder now and prints the answer as soon as it is ready
-   (usually well under a second). No sleeping and polling. Add \`--dry-run\`
-   to only validate, without applying anything. Without either script: Skein
+   (usually well under a second; it prints "Still pending" if it is taking
+   longer and keeps waiting). No sleeping and polling. Add \`--dry-run\`
+   to only validate and run the selector check, without applying anything.
+   Without either script: Skein
    also picks up edits by itself within a second; \`.status.json\` then
    holds the result.
 
@@ -400,7 +424,11 @@ After every apply Skein writes \`.status.json\` (the apply script prints it):
 
 - \`state\`: \`ok\` (valid and applied), \`empty\` (nothing enabled),
   \`rejected\` (invalid, nothing changed), \`integrity-failed\` (applied,
-  broke the address bar or a reveal, rolled back), \`safe-mode\`.
+  broke the address bar, a reveal or the sidebar's core controls, rolled
+  back), \`safe-mode\`, or \`pending\` (Skein has your request and is
+  applying it; the apply script keeps waiting, up to 60 seconds, and says
+  "Still pending" if it takes a while). An apply normally answers within a
+  second, also while the browser window is in the background.
 - \`request\`: the id the apply script sent, so you know it is your answer.
 - \`changed\`: files added, changed or removed compared with what was applied.
 - \`errors\` (file, line, code, message), \`warnings\`, \`integrity\`
@@ -413,9 +441,21 @@ After every apply Skein writes \`.status.json\` (the apply script prints it):
 - \`preview\`: only if the user turned on "Let agents see a preview" in
   about:skein (pref \`skein.agent.preview\`). Then \`.preview.png\` in this
   folder is a picture of the window with the page, the address, tab titles
-  and icons, notes and media painted over in grey. Otherwise \`null\`: ask
-  the user for a screenshot instead of guessing, and never try to capture the
-  screen yourself.
+  and icons, notes and media painted over in grey (\`"pending"\` for a
+  moment while it is drawn). Otherwise \`null\`.
+- **When \`preview\` is \`null\` and the request is visual** (colours, glass,
+  layout, widgets): before changing anything, ask the user to turn on "Let
+  agents see a preview" in about:skein (Customization), or to send a
+  screenshot after each step. Then apply one small change first, look at the
+  result, and only then the rest. Never apply a large visual change blind,
+  and never try to capture the screen yourself.
+- Warnings with code \`layout-moved\`: a sidebar control is far from where
+  Skein puts it. Fine if you meant it; otherwise look for \`position\`,
+  \`inset\`, \`transform\` or \`backdrop-filter\` on it or its ancestors.
+
+Every apply is also a snapshot in about:skein (History). Quick changes in a
+row become one snapshot, and the state before an agent session is marked
+"Before an agent session", so the user can always go back to it.
 
 ## Recipes
 
