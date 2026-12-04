@@ -312,11 +312,6 @@ export const SkeinSpaces = {
     });
     container.addEventListener("TabSelect", event => {
       const tab = event.target;
-      // Essentials belong to every space: selecting one never switches.
-      if (this.isEssential(tab)) {
-        state.lastTab.set(state.active, tab);
-        return;
-      }
       const space = this._tabSpace(win, tab);
       if (state.keepSpace && space !== state.keepSpace) {
         const keep = state.keepSpace;
@@ -432,8 +427,8 @@ export const SkeinSpaces = {
       }
       const space = this._tabSpace(win, tab);
       // Pinned tabs cannot be hidden by tabbrowser; Skein's style hides them.
-      // Essentials show in every space; pins only in their own.
-      tab.toggleAttribute("skein-space-hidden", tab.pinned && !this.isEssential(tab) && space !== state.active);
+      // Essentials and pins both belong to one space.
+      tab.toggleAttribute("skein-space-hidden", tab.pinned && space !== state.active);
       if (tab.pinned || space === state.active) {
         // Only un-hide what Skein hid; extensions may hide tabs too.
         if (tab.hidden && tab._skeinHidden) {
@@ -448,6 +443,65 @@ export const SkeinSpaces = {
       }
     }
     this._syncGroups(win);
+    this._syncPinnedMarks(win);
+  },
+
+  /** Marks for the style: where the pins start (the "Pins" divider) and
+   * whether the space has Essentials. */
+  _syncPinnedMarks(win) {
+    let first = null;
+    let essentials = 0;
+    for (const tab of win.gBrowser.tabs) {
+      if (!tab.pinned || tab.closing || tab.hasAttribute("skein-space-hidden")) {
+        tab.removeAttribute("skein-first-pin");
+        continue;
+      }
+      if (this.isEssential(tab)) {
+        essentials++;
+        tab.removeAttribute("skein-first-pin");
+      } else if (!first) {
+        first = tab;
+        tab.setAttribute("skein-first-pin", "");
+      } else {
+        tab.removeAttribute("skein-first-pin");
+      }
+      if (!this.isEssential(tab)) {
+        this._ensurePinButton(win, tab);
+      }
+    }
+    win.document.documentElement.toggleAttribute("skein-has-essentials", essentials > 0);
+    win.dispatchEvent(new win.CustomEvent("SkeinPinsChanged"));
+  },
+
+  /** A pin's row ends in a filled pin: click it to unpin. (Its close
+   * button unloads the page and keeps the pin.) */
+  _ensurePinButton(win, tab) {
+    const content = tab.querySelector(".tab-content");
+    if (!content || content.querySelector(".skein-pin-button")) {
+      return;
+    }
+    const doc = win.document;
+    const button = doc.createXULElement("image");
+    button.className = "skein-pin-button";
+    button.setAttribute("role", "button");
+    button.setAttribute("tooltiptext", "Unpin");
+    button.setAttribute("aria-label", "Unpin");
+    const close = content.querySelector(".tab-close-button");
+    if (close) {
+      close.before(button);
+    } else {
+      content.append(button);
+    }
+    button.addEventListener("mousedown", e => e.stopPropagation());
+    button.addEventListener("click", e => {
+      e.stopPropagation();
+      if (e.button !== 0 || !tab.pinned) {
+        return;
+      }
+      tab.setAttribute("skein-just-unpinned", "");
+      win.setTimeout(() => tab.removeAttribute("skein-just-unpinned"), 1400);
+      win.gBrowser.unpinTab(tab);
+    });
   },
 
   /** Hide tab groups (folders) that only contain tabs of other spaces. */
@@ -485,10 +539,10 @@ export const SkeinSpaces = {
     } catch (e) {}
 
     const selected = gBrowser.selectedTab;
-    if (this.isEssential(selected) || this._tabSpace(win, selected) !== id) {
-      const inSpace = gBrowser.tabs.filter(t => !t.closing && !this.isEssential(t) && this._tabSpace(win, t) === id);
+    if (this._tabSpace(win, selected) !== id) {
+      const inSpace = gBrowser.tabs.filter(t => !t.closing && !t.pinned && !t.hasAttribute("skein-glance") && this._tabSpace(win, t) === id);
       let target = state.lastTab.get(id);
-      if (!target || target.closing || !target.isConnected || !(inSpace.includes(target) || this.isEssential(target))) {
+      if (!target || target.closing || !target.isConnected || this._tabSpace(win, target) !== id) {
         target = inSpace[inSpace.length - 1];
       }
       if (!target) {
@@ -564,7 +618,7 @@ export const SkeinSpaces = {
   /*
    * Two kinds of kept tabs, both Firefox pinned tabs underneath (so "close
    * other tabs" and friends leave them alone):
-   *  - Essentials: tiles at the top of the sidebar, shared by every space.
+   *  - Essentials: tiles at the top of the sidebar, one set per space.
    *    Closing one unloads it; it stays. It only leaves through "Remove from
    *    Essentials". There is no "Unpin" for an Essential.
    *  - Pins: rows under the Essentials, one set per space. Closing one
@@ -597,6 +651,7 @@ export const SkeinSpaces = {
         try {
           lazy.SessionStore.setCustomTabValue(tab, ESSENTIAL_KEY, "1");
         } catch (e) {}
+        this._setTabSpace(tab, this._tabSpace(win, tab));
         // Essentials come first, pins after them.
         const essentials = gBrowser.tabs.filter(t => t !== tab && this.isEssential(t)).length;
         if (tab._tPos !== essentials) {
@@ -612,6 +667,82 @@ export const SkeinSpaces = {
       }
     }
     this._syncVisibility(win);
+  },
+
+  /** Keep a tab as a pin of the active space (from a tab or an Essential). */
+  makePin(win, tab) {
+    const gBrowser = win.gBrowser;
+    if (!tab || tab.closing || tab.hasAttribute("skein-empty") || tab.hasAttribute("skein-glance")) {
+      return;
+    }
+    const wasEssential = this.isEssential(tab);
+    if (wasEssential) {
+      tab.removeAttribute("skein-essential");
+      try {
+        lazy.SessionStore.deleteCustomTabValue(tab, ESSENTIAL_KEY);
+      } catch (e) {}
+    }
+    this._setTabSpace(tab, this._windows.get(win)?.active || this.spaces[0].id);
+    if (!tab.pinned) {
+      gBrowser.pinTab(tab);
+    } else {
+      const essentials = gBrowser.tabs.filter(t => this.isEssential(t)).length;
+      if (tab._tPos < essentials) {
+        gBrowser.moveTabTo(tab, { tabIndex: essentials });
+      }
+    }
+    if (!this._pinnedUrl(tab) && tab.linkedBrowser?.currentURI?.spec) {
+      try {
+        lazy.SessionStore.setCustomTabValue(tab, PINNED_URL_KEY, tab.linkedBrowser.currentURI.spec);
+      } catch (e) {}
+    }
+    this._syncVisibility(win);
+  },
+
+  /**
+   * Copy an Essential or pin into another space (it opens there unloaded, as
+   * the same kind), or move it there.
+   */
+  copyKeptToSpace(win, tab, id, { move = false } = {}) {
+    if (!tab?.pinned || tab.closing || !this.getSpace(id) || this._tabSpace(win, tab) === id) {
+      return null;
+    }
+    const gBrowser = win.gBrowser;
+    const essential = this.isEssential(tab);
+    if (move) {
+      this._setTabSpace(tab, id);
+      if (tab.selected) {
+        const state = this._windows.get(win);
+        const stay = gBrowser.tabs.find(t => !t.closing && t !== tab && !t.pinned && this._tabSpace(win, t) === state.active);
+        gBrowser.selectedTab = stay || this._placeholderTab(win, state.active);
+      }
+      this._syncVisibility(win);
+      return tab;
+    }
+    const url = this._pinnedUrl(tab) || tab.linkedBrowser?.currentURI?.spec;
+    if (!url) {
+      return null;
+    }
+    const copy = gBrowser.addTrustedTab(url, {
+      userContextId: tab.userContextId,
+      skipAnimation: true,
+      createLazyBrowser: true,
+      lazyTabTitle: tab.label,
+      inBackground: true,
+    });
+    copy._skeinPending = id;
+    this._setTabSpace(copy, id);
+    if (essential) {
+      this.setEssential(win, [copy], true);
+      this._setTabSpace(copy, id);
+    } else {
+      gBrowser.pinTab(copy);
+    }
+    try {
+      lazy.SessionStore.setCustomTabValue(copy, PINNED_URL_KEY, url);
+    } catch (e) {}
+    this._syncVisibility(win);
+    return copy;
   },
 
   _pinnedUrl(tab) {
@@ -679,7 +810,7 @@ export const SkeinSpaces = {
             } catch (err) {}
           }
         }
-        // Dragged in among the Essential tiles: it is an Essential (Zen).
+        // Dragged in among the Essential tiles: it is an Essential.
         // "Pin Tab" adds after every pinned tab, so it stays a pin.
         const tiles = gBrowser.tabs.filter(t => t !== tab && this.isEssential(t)).length;
         if (!this.isEssential(tab) && tiles && tab._tPos < tiles) {
@@ -699,7 +830,7 @@ export const SkeinSpaces = {
     });
     // Reordering inside the pinned area: a pin dropped among the tiles
     // becomes an Essential; an Essential dropped among the pins becomes a pin
-    // of the active space (Zen's two drop zones).
+    // of the active space.
     container.addEventListener("TabMove", e => {
       const tab = e.target;
       if (!tab.pinned || tab.closing) {
@@ -841,7 +972,11 @@ export const SkeinSpaces = {
         add.setAttribute("tooltiptext", "New space");
         add.addEventListener("command", () => this.promptNewSpace(doc.defaultView));
         item.appendChild(add);
-        doc.defaultView.setTimeout(() => this._render(doc.defaultView), 0);
+        doc.defaultView.setTimeout(() => {
+          this._render(doc.defaultView);
+          const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
+          SkeinFocus._layout(doc.defaultView);
+        }, 0);
         return item;
       },
     });
@@ -903,11 +1038,23 @@ export const SkeinSpaces = {
       checked: isPrivate,
       accel: isPrivate ? "" : "Ctrl+Shift+P",
     });
-    item("skein-more-compact", "Compact mode", "", () => Services.prefs.setBoolPref("skein.focus.compact", !Services.prefs.getBoolPref("skein.focus.compact", false)), {
-      type: "checkbox",
-      checked: Services.prefs.getBoolPref("skein.focus.compact", false),
-      accel: "Ctrl+Alt+C",
-    });
+    if (Services.prefs.getBoolPref("sidebar.verticalTabs", false)) {
+      item("skein-more-compact", "Compact sidebar", "", () => Services.prefs.setBoolPref("skein.focus.compact", !Services.prefs.getBoolPref("skein.focus.compact", false)), {
+        type: "checkbox",
+        checked: Services.prefs.getBoolPref("skein.focus.compact", false),
+        accel: "Ctrl+Alt+C",
+      });
+      item("skein-more-hover", "Show sidebar on hover", "", () => Services.prefs.setBoolPref("skein.focus.sidebarHidden", !Services.prefs.getBoolPref("skein.focus.sidebarHidden", false)), {
+        type: "checkbox",
+        checked: Services.prefs.getBoolPref("skein.focus.sidebarHidden", false),
+        accel: "Ctrl+Alt+B",
+      });
+    } else {
+      item("skein-more-strip", "Essentials and pins beside the page", "", () => Services.prefs.setBoolPref("skein.ui.horizontalStrip", !Services.prefs.getBoolPref("skein.ui.horizontalStrip", false)), {
+        type: "checkbox",
+        checked: Services.prefs.getBoolPref("skein.ui.horizontalStrip", false),
+      });
+    }
     if (!isPrivate && this._windows.get(win)) {
       sep();
       item("skein-more-edit-space", `Edit “${this.activeSpace(win).name}”…`, ICON_BASE + "palette.svg", () => this.openEditor(win, this.activeSpace(win).id));
@@ -980,7 +1127,7 @@ export const SkeinSpaces = {
       return tab && win.gBrowser.tabs.includes(tab) ? tab : null;
     };
     // Holding a dragged tab over another space switches to it and brings the
-    // tab along, so it can be dropped anywhere in that space's list (Zen).
+    // tab along, so it can be dropped anywhere in that space's list.
     let hoverTimer = 0;
     const cancelHover = () => {
       win.clearTimeout(hoverTimer);
@@ -1055,46 +1202,13 @@ export const SkeinSpaces = {
       header.addEventListener("click", event => event.button === 0 && open(event));
       header.addEventListener("contextmenu", open);
       this._acceptTabDrops(win, header, null);
-      // Keep the header's icon and name on the tab rows' icon and label
-      // columns, whatever the density or a skill does to tab padding.
-      const align = () =>
-        win.requestAnimationFrame(() => {
-          const tab = win.gBrowser.visibleTabs.find(t => !t.pinned && t.querySelector(".tab-icon-stack")?.getBoundingClientRect().width > 0);
-          const hr = header.getBoundingClientRect();
-          if (!tab || !(hr.width > 0)) {
-            return;
-          }
-          const icon = tab.querySelector(".tab-icon-stack").getBoundingClientRect();
-          const label = tab.querySelector(".tab-label-container")?.getBoundingClientRect();
-          const rtl = win.getComputedStyle(header).direction === "rtl";
-          const iconCenter = rtl ? hr.right - (icon.left + icon.width / 2) : icon.left + icon.width / 2 - hr.left;
-          const pad = Math.max(0, Math.round(iconCenter - 4));
-          header.style.setProperty("--skein-header-pad", `${pad}px`);
-          if (label?.width > 0) {
-            const labelStart = rtl ? hr.right - label.right : label.left - hr.left;
-            header.style.setProperty("--skein-header-name-gap", `${Math.round(labelStart - pad - 16)}px`);
-          }
-        });
-      win.gBrowser.tabContainer.addEventListener("TabSelect", align);
-      win.gBrowser.tabContainer.addEventListener("TabOpen", align);
-      win.addEventListener("resize", align);
-      const observer = { observe: align };
-      Services.prefs.addObserver("browser.uidensity", observer);
-      Services.obs.addObserver(observer, "skein-customization-changed");
-      win.addEventListener(
-        "unload",
-        () => {
-          Services.prefs.removeObserver("browser.uidensity", observer);
-          Services.obs.removeObserver(observer, "skein-customization-changed");
-        },
-        { once: true }
-      );
-      win.addEventListener("SkeinSpaceChanged", align);
-      win._skeinAlignHeader = align;
+      // The header sits on the sidebar's icon and text columns by the
+      // shared measurements in skein-browser.css; nothing to measure.
+      win._skeinAlignHeader = () => {};
     }
-    win._skeinAlignHeader?.();
-    if (header.nextElementSibling !== sidebarMain) {
-      container.insertBefore(header, sidebarMain);
+    const below = container.querySelector(":scope > #skein-essentials-button") || container.querySelector(":scope > #skein-drop-zones") || sidebarMain;
+    if (header.nextElementSibling !== below) {
+      container.insertBefore(header, below);
     }
     header.style.setProperty("--skein-space-color", colorValue(active.color));
     header.toggleAttribute("has-icon", !!active.icon);
@@ -1196,10 +1310,17 @@ export const SkeinSpaces = {
     const popup = doc.createXULElement("menupopup");
     menu.appendChild(popup);
     const anchor = doc.getElementById("context_moveTabOptions") || doc.getElementById("context_reopenInContainer");
+    // Essentials and pins can also be copied: the same site kept in two
+    // spaces.
+    const copyMenu = doc.createXULElement("menu");
+    copyMenu.id = "skein-copy-to-space";
+    copyMenu.setAttribute("label", "Copy to Space");
+    const copyPopup = doc.createXULElement("menupopup");
+    copyMenu.appendChild(copyPopup);
     if (anchor) {
-      anchor.before(menu);
+      anchor.before(menu, copyMenu);
     } else {
-      tabMenu.appendChild(menu);
+      tabMenu.append(menu, copyMenu);
     }
     // Essentials and pins (see "essentials, pins" above).
     const mk = (id, label, handler) => {
@@ -1239,21 +1360,34 @@ export const SkeinSpaces = {
           }
         }
       }
-      menu.hidden = !state || !contextTab || this.spaces.length < 2 || essential;
+      menu.hidden = !state || !contextTab || this.spaces.length < 2;
+      copyMenu.hidden = menu.hidden || !contextTab.pinned;
       if (menu.hidden) {
         return;
       }
-      popup.replaceChildren();
       const current = this._tabSpace(win, contextTab);
-      for (const space of this.spaces) {
-        const item = doc.createXULElement("menuitem");
-        item.setAttribute("label", space.name);
-        item.disabled = space.id === current;
-        item.addEventListener("command", () => {
-          const tabs = contextTab.multiselected ? win.gBrowser.selectedTabs : [contextTab];
-          this.moveTabsToSpace(win, tabs, space.id);
-        });
-        popup.appendChild(item);
+      const fill = (list, copy) => {
+        list.replaceChildren();
+        for (const space of this.spaces) {
+          const item = doc.createXULElement("menuitem");
+          item.setAttribute("label", space.name);
+          item.disabled = space.id === current;
+          item.addEventListener("command", () => {
+            const tabs = contextTab.multiselected ? win.gBrowser.selectedTabs : [contextTab];
+            for (const t of tabs) {
+              if (t.pinned) {
+                this.copyKeptToSpace(win, t, space.id, { move: !copy });
+              } else if (!copy) {
+                this.moveTabsToSpace(win, [t], space.id);
+              }
+            }
+          });
+          list.appendChild(item);
+        }
+      };
+      fill(popup, false);
+      if (!copyMenu.hidden) {
+        fill(copyPopup, true);
       }
     });
   },

@@ -239,10 +239,13 @@ Skein's default layout, from the outside in:
   toolbar (\`#nav-bar\`: back, forward, reload; the address bar floats over
   the page when used), then the space name (\`#skein-space-header\`), the
   Essentials grid, pinned tabs, tabs, and the footer (\`.skein-footer-tools\`:
-  ⋯ menu, space dots, +). In this layout the root has [skein-sidebar-toolbar]
+  ∴ menu, space dots, +). In this layout the root has [skein-sidebar-toolbar]
   and the sidebar box is \`#sidebar-container\`; in the classic layout it is
-  \`sidebar-main\`. In compact mode or with the sidebar hidden it slides in
-  from the window edge.
+  \`sidebar-main\` (an element name; there is no #sidebar-main). The footer
+  is its own row, \`#skein-sidebar-footer\`. Compact
+  ([skein-compact]) makes the sidebar a 52px icon strip that stays on screen;
+  show on hover ([skein-sidebar-hidden]) tucks it away and slides it in from
+  the window edge.
 - The **page card** (\`#tabbrowser-tabbox\`): the rounded card holding the
   web page.
 - The **top bar** (\`#skein-topbar\`): a thin bar over the page card with
@@ -253,8 +256,8 @@ Skein's default layout, from the outside in:
   sidebar and the page card. There is no separate "trigger" element: the
   reveal is driven by the pointer position at the window edge.
 - The **bookmarks bar** (\`#PersonalToolbar\`, inside
-  \`#navigator-toolbox\`): hidden by default; when shown it drops down with
-  the top bar in compact mode.
+  \`#navigator-toolbox\`): hidden by default; when shown it sits above the
+  page card.
 
 \`.status.json\` → \`layout\` says which of these are on screen now, where,
 and in which mode. Root attributes tell you the layout in CSS.
@@ -271,7 +274,7 @@ ${regionLines.join("\n")}
 
 ${attrLines.join("\n")}
 
-Example, only in compact mode: \`:root[skein-compact] #skein-space-header { opacity: 0.7; }\`.
+Example, only in the compact sidebar: \`:root[skein-compact] #skein-space-header { opacity: 0.7; }\`.
 A root attribute in front of a selector only says which layout is on; it does
 not make the rule stricter.
 
@@ -348,14 +351,16 @@ The user can switch layouts at any time, so a skill must look right in all of
 them, not only the one on screen now:
 
 - Vertical tabs (the default): the sidebar holds the toolbar, the space name,
-  Essentials, pinned tabs, tabs and, at the bottom, the footer: the ⋯ menu
+  Essentials, pinned tabs, tabs and, at the bottom, the footer: the ∴ menu
   (Home, Notes, Focus, Shortcuts, Private browsing, settings) on the left,
   the space switcher in the middle, + on the right.
 - Horizontal tabs (\`sidebar.verticalTabs\` false): the same footer group
   moves into the toolbar, in the same order.
-- Sidebar on the right (\`layout.json\` tabs.side "right"), compact mode
-  (Ctrl+Alt+C) and a hidden sidebar (Ctrl+Alt+B) mirror or slide the same
-  pieces; nothing moves to a new place.
+- Sidebar on the right (\`layout.json\` tabs.side "right") mirrors the same
+  pieces. The compact sidebar (Ctrl+Alt+C) keeps them on screen as icons
+  (Essentials fold into \`#skein-essentials-button\`); show on hover
+  (Ctrl+Alt+B) slides the whole sidebar in from the edge. Nothing moves to a
+  new place.
 
 Rules: restyle these pieces rather than hide them (\`#skein-spaces-widget\`,
 \`.skein-footer-tools\`, \`#skein-space-header\`, \`#urlbar\`). Use the tokens

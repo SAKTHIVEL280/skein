@@ -481,3 +481,9 @@ test("recipes in SKILL.md are valid skills", async () => {
     assert.deepEqual(res.resolved.enabled, [recipe.id]);
   }
 });
+
+test("sidebar-main is a named element, not a broad selector (it has no id)", () => {
+  assert.equal(classifySelector("sidebar-main"), "normal");
+  assert.equal(classifySelector(":root:not([skein-sidebar-toolbar]) sidebar-main"), "normal");
+  assert.equal(classifySelector("div"), "broad");
+});

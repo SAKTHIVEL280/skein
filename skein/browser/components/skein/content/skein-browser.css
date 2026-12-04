@@ -2,10 +2,53 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Built-in Skein styles for the browser window. Trusted: not a skill. */
+/* Built-in Skein styles for the browser window. Trusted: not a skill.
+ * Skein's own implementation throughout; other browsers are a reference for
+ * behaviour only. */
 
-/* Space switcher */
+/* ---------------------------------------------------------------------
+ * Design system. One set of measurements for every piece of chrome, in
+ * every layout and at every sidebar width:
+ *   --skein-edge         inset of every row, field and tile from the sidebar
+ *                        edges (and of the top bar's buttons from the window)
+ *   --skein-row-h        height of a tab row, the address field, the space
+ *                        header, a pin, the new-tab row
+ *   --skein-row-r        corner radius of rows, fields, tiles and buttons
+ *   --skein-btn          size of a square toolbar button
+ *   --skein-icon         icon size; --skein-icon-inset puts every icon on one
+ *                        column (rows, buttons, the header, the footer)
+ *   --skein-text-inset   where text starts in a row
+ * The compact sidebar is exactly one button wide, so its icons sit on the
+ * same column as the expanded sidebar's.
+ * ------------------------------------------------------------------- */
+:root {
+  --skein-edge: 10px;
+  --skein-row-h: 36px;
+  --skein-row-r: 10px;
+  --skein-btn: 32px;
+  --skein-btn-r: 9px;
+  --skein-icon: 16px;
+  --skein-icon-inset: 10px;
+  --skein-text-inset: calc(var(--skein-icon-inset) + var(--skein-icon) + 10px);
+  --skein-row-gap: 2px;
+  --skein-section-gap: 10px;
+  --skein-tile-h: 44px;
+  --skein-tile-r: 12px;
+  --skein-surface-r: 14px;
+  --skein-compact-w: calc(var(--skein-row-h) + 2 * 8px);
+  --skein-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --skein-motion: 1;
+  --skein-reveal-delay: 200ms;
+  --skein-row-hover: color-mix(in srgb, currentColor 7%, transparent);
+  --skein-row-press: color-mix(in srgb, currentColor 12%, transparent);
+  --skein-row-selected: light-dark(rgba(255, 255, 255, 0.86), color-mix(in oklab, var(--skein-tint-1, #8b93ff) 8%, rgba(255, 255, 255, 0.14)));
+  --skein-row-selected-shadow: 0 1px 2px light-dark(rgba(20, 18, 40, 0.12), rgba(0, 0, 0, 0.25)), inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.05));
+  --skein-hairline: color-mix(in srgb, currentColor 10%, transparent);
+}
 
+/* ---------------------------------------------------------------------
+ * The space switcher (footer, or the toolbar with horizontal tabs).
+ * ------------------------------------------------------------------- */
 #skein-spaces-widget {
   align-items: center;
   gap: 2px;
@@ -14,13 +57,13 @@
 
 .skein-spaces-list {
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .skein-space-button {
   appearance: none;
-  min-width: 24px;
-  height: 24px;
+  min-width: 26px;
+  height: 26px;
   margin: 0;
   padding: 0;
   border: none;
@@ -31,10 +74,11 @@
   font-weight: 600;
   justify-content: center;
   opacity: 0.55;
+  transition: opacity 140ms ease, background-color 140ms ease, fill 140ms ease, scale 120ms ease-out;
 
-  /* Without labels each space is a coloured dot; the active one is larger. */
+  /* Without labels a space is a colour dot, larger when active. */
   &:not([show-label]) {
-    width: 24px;
+    width: 26px;
     background-image: radial-gradient(circle, var(--skein-space-color, currentColor) 0 3.5px, transparent 4px);
   }
 
@@ -44,7 +88,7 @@
 
   &[show-label] {
     padding-inline: 8px;
-    border-radius: 12px;
+    border-radius: 13px;
     box-shadow: inset 0 0 0 1.5px var(--skein-space-color, currentColor);
   }
 
@@ -55,11 +99,15 @@
 
   &:hover {
     opacity: 0.85;
-    background-color: color-mix(in srgb, currentColor 8%, transparent);
+    background-color: var(--skein-row-hover);
   }
 
   &[selected] {
     opacity: 1;
+  }
+
+  &:active {
+    scale: 0.94;
   }
 
   &:focus-visible {
@@ -67,10 +115,7 @@
     outline-offset: var(--focus-outline-offset);
   }
 
-  > .toolbarbutton-icon {
-    display: none;
-  }
-
+  > .toolbarbutton-icon,
   > .toolbarbutton-text {
     display: none;
   }
@@ -83,17 +128,32 @@
   }
 }
 
+/* A space with an icon shows its line icon instead of the dot. */
+.skein-space-button[has-icon]:not([show-label]) {
+  background-image: none;
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+
+  > .toolbarbutton-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.skein-space-button[has-icon][selected]:not([show-label]) {
+  fill: var(--skein-space-color, currentColor);
+  background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 14%, transparent);
+}
+
 .skein-space-add {
   list-style-image: url("chrome://global/skin/icons/plus.svg");
-  opacity: 0.55;
+  opacity: 0.6;
 
   &:hover {
     opacity: 1;
-  }
-
-  > .toolbarbutton-icon {
-    width: calc(2 * var(--toolbarbutton-inner-padding) + 14px) !important;
-    height: calc(2 * var(--toolbarbutton-inner-padding) + 14px) !important;
   }
 
   > .toolbarbutton-text {
@@ -101,44 +161,55 @@
   }
 }
 
-/* The active space's name above its Essentials and tabs, like Zen's
- * workspace indicator. Click it for the space menu. */
-#skein-space-header {
-  display: none;
+/* The ⋯ menu in the footer: three dots in a triangle, so it never reads as
+ * the browser menu (horizontal dots) at the top of the sidebar. */
+.skein-footer-tools {
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  margin: 2px 14px 2px 15px;
-  padding-inline: 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
+  flex: none;
+}
+
+.skein-footer-more {
+  list-style-image: url("chrome://browser/content/skein/icons/ui-therefore.svg");
   opacity: 0.65;
-  transition: opacity 120ms ease, background-color 120ms ease;
 
-  &:hover {
-    opacity: 0.9;
-    background-color: color-mix(in srgb, currentColor 7%, transparent);
+  &:hover,
+  &[open] {
+    opacity: 1;
   }
 
-  > .skein-space-header-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: var(--skein-space-color, currentColor);
+  &[open] > .toolbarbutton-icon {
+    background-color: var(--toolbarbutton-active-background, var(--skein-row-press)) !important;
   }
 
-  > .skein-space-header-name {
-    flex: 1;
-    margin: 0 0 0 3px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  > .toolbarbutton-text {
+    display: none;
+  }
+
+  /* A focus session is running. */
+  &[focus-running] {
+    opacity: 1;
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 4px;
+      inset-inline-end: 4px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--skein-ui-accent);
+      box-shadow: 0 0 0 1.5px var(--skein-frame, Canvas);
+    }
   }
 }
 
-:root[skein-sidebar-toolbar]:not([customizing]) #skein-space-header {
-  display: flex;
+/* Dropping a dragged tab on a space moves it there. */
+:is(.skein-space-button, #skein-space-header)[skein-tab-dragover] {
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 28%, transparent);
+  outline: 2px solid var(--skein-space-color, currentColor);
+  outline-offset: 1px;
 }
 
 tab-group[skein-space-hidden] {
@@ -152,6 +223,13 @@ tab-group[skein-space-hidden] {
     order: 2;
     border-bottom: none;
     border-top: 1px solid var(--chrome-content-separator-color);
+  }
+
+  /* The address bar results open upward when the toolbar is at the bottom. */
+  :root:not([inFullscreen], [privatebrowsingmode]) .urlbar[breakout][breakout-extend][open] {
+    display: flex;
+    flex-direction: column-reverse;
+    translate: 0 calc(-100% + var(--urlbar-height));
   }
 }
 
@@ -173,20 +251,10 @@ tab-group[skein-space-hidden] {
   }
 }
 
-@media -moz-pref("skein.layout.toolbar.position", "bottom") {
-  /* The address bar results open upward when the toolbar is at the bottom. */
-  :root:not([inFullscreen], [privatebrowsingmode]) .urlbar[breakout][breakout-extend][open] {
-    display: flex;
-    flex-direction: column-reverse;
-    translate: 0 calc(-100% + var(--urlbar-height));
-  }
-}
-
-/* Zen-style chrome: sidebar blends into the window frame, content floats as a card.
- * Values follow Zen Browser (github.com/zen-browser/desktop, MPL-2.0):
- * zen-tokens.css (--zen-big-shadow), zen-workspaces.css (selected tab),
- * vertical-tabs.css (radii). */
-
+/* ---------------------------------------------------------------------
+ * The frame. The sidebar and the toolbars sit on the window frame; the page
+ * is a rounded card on it.
+ * ------------------------------------------------------------------- */
 @media -moz-pref("skein.ui.zen") {
   :root:not([inFullscreen], [inDOMFullscreen]) {
     --skein-zen-gap: 8px;
@@ -203,54 +271,15 @@ tab-group[skein-space-hidden] {
       box-shadow: none;
     }
 
-    #navigator-toolbox {
-      border-bottom: none;
-    }
-
-    #nav-bar {
-      padding-block: 2px;
-    }
-
-    #urlbar-background {
-      border-radius: 8px;
-    }
-
     #tabbrowser-tabbox {
-      margin: 0 var(--skein-zen-gap) var(--skein-zen-gap) 0;
+      margin-block: 0 var(--skein-zen-gap);
+      margin-inline: 0 var(--skein-zen-gap);
       border-radius: var(--skein-zen-radius);
       overflow: clip;
-      box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
     }
 
-    sidebar-main {
-      padding-inline: 4px;
-    }
-
-    #tabbrowser-tabs[orient="vertical"] {
-      .tab-background {
-        border-radius: 8px;
-        box-shadow: none;
-        outline: none;
-      }
-
-      .tabbrowser-tab:not([selected]):hover .tab-background {
-        background-color: color-mix(in srgb, currentColor 8%, transparent);
-      }
-
-      .tabbrowser-tab[selected] .tab-background {
-        background-color: light-dark(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.18));
-        box-shadow: 0 0.8px 1.5px 0px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.05));
-      }
-
-      .tabbrowser-tab:not(:hover, [selected]) .tab-close-button {
-        visibility: hidden;
-      }
-    }
-
-    #tabs-newtab-button,
-    #vertical-tabs-newtab-button {
-      border-radius: 8px;
-      opacity: 0.75;
+    &[skein-sidebar-end] #tabbrowser-tabbox {
+      margin-inline: var(--skein-zen-gap) 0;
     }
 
     #tabbrowser-tabpanels {
@@ -264,75 +293,1075 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* Focus: compact mode. Sidebar and toolbar slide in from the window edges. */
+/* ---------------------------------------------------------------------
+ * The sidebar (vertical tabs). Top to bottom: the toolbar row, the address
+ * field, the space header, Essentials, pins, tabs, media, the footer. Every
+ * piece is in the normal flow of #sidebar-container except the address
+ * field, which is placed under the toolbar row inside #nav-bar.
+ * ------------------------------------------------------------------- */
+:root[skein-sidebar-toolbar] {
+  #sidebar-container {
+    position: relative;
+    flex-direction: column;
+    min-width: 0;
 
-:root {
-  --skein-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --skein-motion: 1;
-  --skein-reveal-delay: 200ms;
-}
-
-/* Bars that slide down from the top edge span the page card only, so they
- * never cover the sidebar, and they sit under it when it glides out. */
-:root[skein-compact]:not([inFullscreen], [customizing]) {
-  #navigator-toolbox {
-    --skein-toolbox-x: var(--skein-card-x, 0px);
-    position: fixed;
-    left: var(--skein-card-x, 0px);
-    width: var(--skein-card-w, 100vw);
-    top: 0;
-    z-index: 9;
-    translate: 0 calc(-100% + 6px);
-    transition:
-      translate calc(var(--skein-motion) * 240ms) var(--skein-ease) var(--skein-reveal-delay),
-      box-shadow calc(var(--skein-motion) * 240ms) ease var(--skein-reveal-delay);
-    background-color: var(--skein-zen-frame, var(--toolbar-bgcolor));
-    border-radius: 0 0 10px 10px;
-
-    &:hover,
-    &:focus-within,
-    &:has([open]) {
-      translate: 0 0;
-      box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
-      transition-delay: 0ms;
+    > sidebar-main {
+      flex: 1;
+      min-height: 0;
+      padding-inline: 0 !important;
     }
   }
 
-  /* With the top bar on, the bookmarks bar comes down under it. */
-  @media -moz-pref("skein.ui.topBar") {
-    #skein-topbar + #navigator-toolbox {
-      top: var(--skein-topbar-h);
-      translate: 0 calc(-100% - var(--skein-topbar-h));
+  #nav-bar {
+    position: relative !important;
+    min-height: 0;
+    max-width: 100%;
+    padding-block: 8px calc(var(--skein-row-h) + 14px) !important;
+    padding-inline: var(--skein-edge) !important;
+    background: transparent !important;
+    border: none !important;
+    --toolbarbutton-outer-padding: 0px;
+    --toolbarbutton-inner-padding: calc((var(--skein-btn) - var(--skein-icon)) / 2);
+    --toolbarbutton-border-radius: var(--skein-btn-r);
+    --toolbarbutton-hover-background: var(--skein-row-hover);
+    --toolbarbutton-active-background: var(--skein-row-press);
+    --toolbar-start-end-padding: 0px;
+
+    #sidebar-button[checked] > .toolbarbutton-badge-stack,
+    #sidebar-button[checked]:not(:hover) > .toolbarbutton-icon {
+      background-color: transparent !important;
     }
 
-    #skein-topbar:is(:hover, [revealed]) + #navigator-toolbox {
-      translate: 0 0;
-      box-shadow: var(--skein-reveal-shadow);
-      transition-delay: 0ms;
-    }
-
-    #skein-topbar:has(+ #navigator-toolbox:is(:hover, :focus-within, :has([open]))) {
-      translate: 0 0;
-      opacity: 1;
-      border-radius: 0;
-      transition-delay: 0ms;
+    .toolbarbutton-1[disabled] {
+      opacity: 0.35;
     }
   }
 
-  #navigator-toolbox:not(:hover, :focus-within, :has([open])) #urlbar {
-    opacity: 0;
+  #nav-bar-customization-target {
+    gap: 2px;
+    margin: 0;
+    padding: 0;
   }
 
+  /* The sidebar toggle always leads the row, after the menu. */
+  #nav-bar-customization-target > #sidebar-button {
+    order: -1;
+  }
+
+  #nav-bar-customization-target > .toolbarbutton-1,
+  #PanelUI-button > .toolbarbutton-1 {
+    --toolbarbutton-outer-padding: 0px;
+  }
+
+  #PanelUI-button {
+    order: -1;
+    margin: 0 2px 0 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    --toolbarbutton-outer-padding: 0px;
+    --toolbarbutton-inner-padding: calc((var(--skein-btn) - var(--skein-icon)) / 2);
+    --toolbarbutton-border-radius: var(--skein-btn-r);
+    --toolbarbutton-hover-background: var(--skein-row-hover);
+    --toolbarbutton-active-background: var(--skein-row-press);
+  }
+
+  #nav-bar :is(#firefox-view-button, #alltabs-button, #vertical-spacer, .titlebar-spacer, #customizableui-special-spring1, #customizableui-special-spring2) {
+    display: none;
+  }
+
+  /* Buttons that do not fit wait behind the overflow button, never hidden. */
+  #nav-bar:not([overflowing]) #nav-bar-overflow-button {
+    display: none;
+  }
+
+  /* The address field: its own row under the buttons, edge to edge. */
+  #urlbar-container {
+    position: absolute !important;
+    top: calc(8px + var(--skein-btn) + 6px);
+    inset-inline: var(--skein-edge);
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* The page card starts a gap below the top of the window. */
   #tabbrowser-tabbox {
-    margin-top: 8px;
+    margin-block-start: var(--skein-zen-gap, 8px);
+  }
+
+  /* The toolbox only holds the bookmarks bar now. */
+  #navigator-toolbox:not(:has(#PersonalToolbar:not([collapsed]))) {
+    display: none;
   }
 }
 
-/* Hiding the sidebar (compact mode, sidebar button): the sidebar keeps its
- * place in the layout and slides out with a negative margin, so the page
- * widens smoothly instead of jumping. Hovering the left edge glides it back
- * over the page with translate (no layout change). Width comes from
- * SkeinFocus (--skein-sidebar-w). */
+/* Firefox's own window buttons would duplicate the top bar's. */
+@media -moz-pref("skein.ui.topBar") {
+  :root[skein-sidebar-toolbar] #nav-bar .titlebar-buttonbox-container {
+    display: none !important;
+  }
+}
+
+/* Without the address field in the sidebar (skein.ui.sidebarUrlbar false)
+ * the row closes up; Ctrl+L, Ctrl+T and + float the address bar instead. */
+@media not -moz-pref("skein.ui.sidebarUrlbar") {
+  :root[skein-sidebar-toolbar]:not([skein-integrity-probe]) {
+    #nav-bar {
+      padding-bottom: 6px !important;
+    }
+
+    #urlbar:not([focused], [breakout-extend]) {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #urlbar-container {
+      pointer-events: none;
+
+      > #urlbar:is([focused], [breakout-extend]) {
+        pointer-events: auto;
+      }
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * The address field at rest: one row of the sidebar, with the padlock on
+ * the icon column and the site after it (skein.ui.urlDomainOnly). A copy
+ * button shows on hover. Focused (click, Ctrl+L, Ctrl+T) it floats over the
+ * page with the whole address; see "floating address bar".
+ * ------------------------------------------------------------------- */
+:root[skein-sidebar-toolbar] #urlbar:not([breakout-extend], [focused]) {
+  --urlbar-height: var(--skein-row-h) !important;
+  --urlbar-min-height: var(--skein-row-h) !important;
+  --toolbar-field-background-color: var(--skein-field-bg, var(--skein-row-hover));
+  --toolbar-field-border-color: var(--skein-field-border, transparent);
+  font-size: 13px;
+  cursor: default;
+
+  .urlbar-background {
+    box-shadow: none;
+    border-radius: var(--skein-row-r);
+    transition: background-color calc(var(--skein-motion) * 120ms) ease;
+  }
+
+  .urlbar-input-container {
+    padding-inline: 2px 4px;
+  }
+
+  .urlbar-input-box {
+    font-weight: 500;
+  }
+
+  .urlbar-input {
+    cursor: default;
+
+    &::placeholder {
+      text-overflow: ellipsis;
+    }
+  }
+
+  &:hover {
+    --toolbar-field-background-color: var(--skein-field-bg, var(--skein-row-press));
+  }
+
+  :is(#page-action-buttons, .urlbar-go-button, #urlbar-searchmode-switcher, .searchmode-switcher) {
+    display: none !important;
+  }
+
+  #skein-copy-url-button:not([disabled]) {
+    display: flex;
+    opacity: 0;
+    transition: opacity calc(var(--skein-motion) * 120ms) ease;
+  }
+
+  &:hover #skein-copy-url-button:not([disabled]),
+  #skein-copy-url-button[copied] {
+    opacity: 1;
+  }
+}
+
+#skein-copy-url-button {
+  display: none;
+  list-style-image: url("chrome://browser/content/skein/icons/copy.svg");
+
+  > .urlbar-icon {
+    width: 14px;
+    height: 14px;
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
+    fill-opacity: 0.8;
+  }
+
+  &[copied] {
+    list-style-image: url("chrome://browser/content/skein/icons/check.svg");
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * The space header: the active space's icon and name, a row like the tabs
+ * under it. Click for the space menu.
+ * ------------------------------------------------------------------- */
+#skein-space-header {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--skein-row-h);
+  margin: 2px var(--skein-edge) 0;
+  padding-inline: var(--skein-icon-inset) 8px;
+  border-radius: var(--skein-row-r);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  transition: background-color 140ms ease, scale 120ms ease-out;
+
+  &,
+  > * {
+    cursor: pointer;
+  }
+
+  > .skein-space-header-dot {
+    flex: none;
+    box-sizing: border-box;
+    width: var(--skein-icon);
+    height: var(--skein-icon);
+    margin: 0;
+    padding: 4px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--skein-space-color, currentColor) 0 4px, transparent 4.5px);
+    -moz-context-properties: fill;
+    fill: var(--skein-space-color, currentColor);
+  }
+
+  &[has-icon] > .skein-space-header-dot {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  > .skein-space-header-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &::after {
+    content: "";
+    flex: none;
+    width: 12px;
+    height: 12px;
+    background: url("chrome://global/skin/icons/arrow-down.svg") center / 12px no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  &:hover {
+    background-color: var(--skein-row-hover);
+
+    &::after {
+      opacity: 0.6;
+    }
+  }
+
+  &:active {
+    scale: 0.985;
+  }
+}
+
+:root[skein-sidebar-toolbar]:not([customizing]) #skein-space-header {
+  display: flex;
+}
+
+/* ---------------------------------------------------------------------
+ * Tabs in the sidebar: every row on the same edge, icon column and text
+ * column as the rest of the sidebar.
+ * ------------------------------------------------------------------- */
+@media -moz-pref("skein.ui.zen") {
+  #tabbrowser-tabs[orient="vertical"] {
+    --tab-min-height: var(--skein-row-h);
+    --tab-block-margin: 0px;
+    --tab-inner-inline-margin: var(--skein-edge);
+    --tab-collapsed-background-width: var(--skein-row-h);
+    --tabstrip-inner-border: 1px solid transparent;
+    margin-inline: 0 !important;
+    grid-gap: var(--skein-row-gap);
+
+    &[expanded] {
+      --tab-inline-padding: var(--skein-icon-inset);
+    }
+
+    .tabbrowser-tab {
+      padding-inline: var(--skein-edge) !important;
+      padding-block: 0 !important;
+    }
+
+    .tab-background {
+      margin-inline: 0 !important;
+      border-radius: var(--skein-row-r);
+      box-shadow: none;
+      outline: none;
+    }
+
+    &[expanded] .tab-content {
+      padding-inline: var(--skein-icon-inset) 6px;
+      gap: 0;
+    }
+
+    .tab-icon-stack {
+      width: var(--skein-icon);
+      min-width: var(--skein-icon);
+      justify-content: center;
+    }
+
+    &[expanded] .tab-icon-stack {
+      margin-inline-end: calc(var(--skein-text-inset) - var(--skein-icon-inset) - var(--skein-icon));
+    }
+
+    .tabbrowser-tab:not([selected]):hover .tab-background {
+      background-color: color-mix(in oklab, var(--skein-tint-1, currentColor) 7%, var(--skein-row-hover));
+    }
+
+    .tabbrowser-tab[selected] .tab-background,
+    .tabbrowser-tab[skein-glance-opener] .tab-background {
+      background-color: var(--skein-row-selected);
+      box-shadow: var(--skein-row-selected-shadow);
+    }
+
+    .tab-background {
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .tab-icon-image {
+      border-radius: 4px;
+    }
+  }
+
+  #tabs-newtab-button,
+  #vertical-tabs-newtab-button {
+    color: color-mix(in srgb, currentColor 70%, transparent);
+    opacity: 0.85;
+  }
+
+  #tabbrowser-tabs[orient="vertical"][expanded] #tabs-newtab-button {
+    margin-inline: var(--skein-edge) !important;
+    width: auto !important;
+    min-height: var(--skein-row-h);
+    padding-inline: var(--skein-icon-inset) !important;
+    border-radius: var(--skein-row-r);
+
+    > .toolbarbutton-icon {
+      margin-inline-end: calc(var(--skein-text-inset) - var(--skein-icon-inset) - var(--skein-icon)) !important;
+      padding: 0 !important;
+      width: var(--skein-icon) !important;
+      height: var(--skein-icon) !important;
+      background: none !important;
+    }
+
+    &:hover {
+      background-color: var(--skein-row-hover);
+      opacity: 1;
+    }
+  }
+}
+
+/* New Tab sits at the top of the tab list, under the pins
+ * (skein.ui.newTabTop = false puts it after the tabs). */
+@media -moz-pref("skein.ui.newTabTop") {
+  #tabbrowser-tabs[orient="vertical"] #tabbrowser-arrowscrollbox-periphery {
+    order: -1;
+  }
+}
+
+/* Tabs press in slightly when clicked; their buttons a little more. */
+@media -moz-pref("skein.ui.zen") {
+  #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab {
+    transition: scale 100ms ease;
+
+    .tab-content > :is(image, .tab-close-button, .skein-pin-button) {
+      transition: scale 100ms ease, opacity 120ms ease;
+    }
+
+    #tabbrowser-tabs:not([movingtab]) &:active:not(:has(.tab-content > :is(image, .tab-close-button, .skein-pin-button):active)) {
+      scale: 0.98;
+    }
+
+    #tabbrowser-tabs:not([movingtab]) & .tab-content > :is(image, .tab-close-button, .skein-pin-button):active {
+      scale: 0.9;
+    }
+  }
+}
+
+/* The empty Home page never shows as a tab, except while it is the page on
+ * screen: then it is an empty row standing for "this new tab", and clicking
+ * it opens the floating new-tab bar. */
+.tabbrowser-tab[skein-empty] {
+  display: none !important;
+}
+
+@media -moz-pref("skein.ui.zen") {
+  :root[skein-sidebar-toolbar] #tabbrowser-tabs[orient="vertical"][expanded] .tabbrowser-tab[skein-empty][selected]:not([skein-space-hidden]) {
+    display: flex !important;
+
+    .tab-content > :not(.tab-label-container) {
+      display: none;
+    }
+
+    .tab-label {
+      opacity: 0;
+    }
+
+    .tab-background {
+      background-color: transparent !important;
+      box-shadow: inset 0 0 0 1px var(--skein-hairline) !important;
+    }
+
+    &:hover .tab-background {
+      background-color: var(--skein-row-hover) !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Essentials and pins. Both are Firefox pinned tabs, one set per space.
+ *  - Essentials: tiles in their own framed section at the top.
+ *  - Pins: full rows under a "Pins" divider, with a filled pin at the end of
+ *    the row (hover: pin and close). The pin unpins; close unloads and keeps
+ *    the tab pinned.
+ * The section never scrolls and is never draggable taller than it is.
+ * ------------------------------------------------------------------- */
+@media -moz-pref("skein.ui.zen") {
+  #tabbrowser-tabs[orient="vertical"][expanded] > #pinned-tabs-container {
+    flex: none !important;
+    max-height: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin-block: 4px 0;
+    --tab-min-height: var(--skein-row-h);
+    --tab-block-margin: 0px;
+
+    &::part(scrollbox) {
+      overflow: visible !important;
+      max-height: none !important;
+    }
+
+    &::part(items-wrapper) {
+      position: relative;
+      display: grid;
+      flex: none !important;
+      overflow: visible !important;
+      grid-template-columns: repeat(auto-fill, minmax(max(calc((100% - 3 * 6px) / 4), 46px), 1fr));
+      grid-auto-rows: auto;
+      gap: 6px;
+      padding: 0 var(--skein-edge) !important;
+    }
+
+    .tabbrowser-tab {
+      width: auto !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+
+    .tab-background {
+      margin: 0 !important;
+    }
+
+    /* Essentials: tiles. */
+    .tabbrowser-tab[skein-essential] {
+      --tab-min-height: var(--skein-tile-h);
+
+      .tab-background {
+        border-radius: var(--skein-tile-r);
+      }
+
+      &:not([selected]) .tab-background {
+        background-color: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.065));
+        box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.04));
+      }
+
+      &:not([selected]):hover .tab-background {
+        background-color: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+      }
+
+      .tab-content {
+        justify-content: center;
+        padding: 0 !important;
+      }
+
+      .tab-icon-stack {
+        margin: 0 !important;
+      }
+
+      :is(.tab-label-container, .tab-close-button, .skein-pin-button) {
+        display: none !important;
+      }
+    }
+
+    /* The last tile closes the Essentials section; pins start a section of
+     * their own, after a gap and the "Pins" divider. */
+    .tabbrowser-tab[skein-first-pin] {
+      margin-block-start: calc(var(--skein-section-gap) + 18px) !important;
+      overflow: visible !important;
+
+      > .tab-stack {
+        position: relative;
+      }
+
+      > .tab-stack::before {
+        content: "Pins";
+        position: absolute;
+        inset-inline: calc(var(--skein-icon-inset) - 2px) 0;
+        top: -24px;
+        height: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: color-mix(in srgb, currentColor 55%, transparent);
+        background: linear-gradient(var(--skein-hairline), var(--skein-hairline)) no-repeat right center / calc(100% - 3.4em) 1px;
+        pointer-events: none;
+      }
+
+      &:dir(rtl) > .tab-stack::before {
+        background-position: left center;
+      }
+    }
+
+    :root:not([skein-has-essentials]) & .tabbrowser-tab[skein-first-pin] {
+      margin-block-start: 22px !important;
+
+      > .tab-stack::before {
+        top: -20px;
+      }
+    }
+
+    /* Pins: rows. */
+    .tabbrowser-tab[pinned]:not([skein-essential]) {
+      grid-column: 1 / -1;
+
+      .tab-content {
+        justify-content: flex-start;
+        padding-inline: var(--skein-icon-inset) 6px !important;
+      }
+
+      .tab-icon-stack {
+        margin-inline-end: calc(var(--skein-text-inset) - var(--skein-icon-inset) - var(--skein-icon)) !important;
+      }
+
+      .tab-label-container {
+        display: flex !important;
+      }
+
+      &:not([selected]) .tab-background {
+        background-color: transparent;
+      }
+
+      &:not([selected]):hover .tab-background {
+        background-color: var(--skein-row-hover);
+      }
+
+      .tab-close-button {
+        display: flex !important;
+        visibility: visible !important;
+        opacity: 0;
+        width: 0;
+        padding-inline: 0;
+        margin: 0;
+        overflow: hidden;
+        transition: opacity 120ms ease;
+      }
+
+      &:hover .tab-close-button {
+        width: 24px;
+        padding: 4px;
+        opacity: 1;
+      }
+    }
+
+    /* An Essential unloaded with a middle click only rests: a little
+     * dimmer, still recognisable. */
+    .tabbrowser-tab[pinned]:is([pending], [discarded]):not([selected]) .tab-icon-image {
+      opacity: 0.72;
+      filter: saturate(0.75) !important;
+    }
+  }
+
+  /* The pin at the end of a pin's row. */
+  .skein-pin-button {
+    display: none;
+  }
+
+  #tabbrowser-tabs[orient="vertical"][expanded] .tabbrowser-tab[pinned]:not([skein-essential]) .skein-pin-button,
+  #tabbrowser-tabs[orient="vertical"][expanded] .tabbrowser-tab[skein-just-unpinned] .skein-pin-button {
+    display: flex;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-inline-start: auto;
+    padding: 4px;
+    box-sizing: border-box;
+    border-radius: 6px;
+    list-style-image: url("chrome://browser/content/skein/icons/ui-pin-filled.svg");
+    -moz-context-properties: fill;
+    fill: currentColor;
+    opacity: 0.55;
+
+    &:hover {
+      opacity: 1;
+      background-color: var(--skein-row-press);
+    }
+  }
+
+  #tabbrowser-tabs[orient="vertical"][expanded] .tabbrowser-tab[pinned]:not([skein-essential]):hover .skein-pin-button {
+    opacity: 0.85;
+  }
+
+  #tabbrowser-tabs[orient="vertical"][expanded] .tabbrowser-tab[skein-just-unpinned] {
+    .skein-pin-button {
+      list-style-image: url("chrome://browser/content/skein/icons/ui-pin.svg");
+      animation: skein-fade-out 900ms ease 500ms forwards;
+    }
+  }
+
+  /* The pinned area can no longer be dragged taller than its content. */
+  #vertical-pinned-tabs-splitter {
+    pointer-events: none;
+    min-height: 0 !important;
+    margin-block: var(--skein-section-gap) 2px !important;
+    margin-inline: var(--skein-edge) !important;
+    border-top: 1px solid var(--skein-hairline) !important;
+  }
+}
+
+/* A space without Essentials or pins leaves no gap. */
+#tabbrowser-tabs[orient="vertical"] > #pinned-tabs-container:not(:has(> .tabbrowser-tab:not([skein-space-hidden], [skein-empty], [skein-glance]))) {
+  display: none;
+
+  & + #vertical-pinned-tabs-splitter {
+    display: none;
+  }
+}
+
+/* Pinned tabs of other spaces stay hidden (tabbrowser cannot hide them). */
+.tabbrowser-tab[pinned][skein-space-hidden] {
+  display: none !important;
+}
+
+/* While a tab is dragged, the two places it can be kept show as drop zones:
+ * Essentials at the top, Pins under them. */
+@media -moz-pref("skein.ui.zen") {
+  #skein-drop-zones {
+    display: none;
+  }
+
+  :root[skein-sidebar-toolbar][skein-dragging-tab]:not([skein-compact]) #skein-drop-zones {
+    display: flex;
+  }
+
+  :root[skein-dragging-tab="essential"] .skein-drop-zone[data-zone="essentials"],
+  :root[skein-dragging-tab="pin"] .skein-drop-zone[data-zone="pins"] {
+    display: none !important;
+  }
+}
+
+#skein-drop-zones {
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px var(--skein-edge) 6px;
+
+  > .skein-drop-zone {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding-inline: var(--skein-icon-inset);
+    border: 1.5px dashed color-mix(in srgb, currentColor 28%, transparent);
+    border-radius: var(--skein-tile-r);
+    font-size: 12px;
+    font-weight: 600;
+    color: color-mix(in srgb, currentColor 70%, transparent);
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    animation: skein-fade-in 140ms ease-out;
+
+    &::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      background: center / 14px no-repeat;
+      -moz-context-properties: fill;
+      fill: currentColor;
+    }
+
+    &[data-zone="essentials"]::before {
+      background-image: url("chrome://browser/content/skein/icons/ui-grid.svg");
+    }
+
+    &[data-zone="pins"]::before {
+      background-image: url("chrome://browser/content/skein/icons/ui-pin.svg");
+    }
+
+    &[over] {
+      border-style: solid;
+      border-color: var(--skein-ui-accent);
+      background-color: color-mix(in srgb, var(--skein-ui-accent) 14%, transparent);
+      color: inherit;
+    }
+  }
+}
+
+/* An Essential being dragged keeps its tile size. */
+#tabbrowser-tabs[orient="vertical"][movingtab] #pinned-tabs-container .tabbrowser-tab[skein-essential][dragtarget] {
+  max-width: var(--skein-drag-w, none) !important;
+}
+
+/* ---------------------------------------------------------------------
+ * Footer: ⋯ on the left, the spaces in the middle, + on the right. Its own
+ * row at the bottom of the sidebar.
+ * ------------------------------------------------------------------- */
+#skein-sidebar-footer {
+  flex: none;
+  align-items: center;
+  min-height: 0;
+  margin: 0;
+  padding: 6px var(--skein-edge) 8px;
+  background: transparent !important;
+  border: none !important;
+  --toolbarbutton-outer-padding: 0px;
+  --toolbarbutton-inner-padding: calc((var(--skein-btn) - var(--skein-icon)) / 2);
+  --toolbarbutton-border-radius: var(--skein-btn-r);
+  --toolbarbutton-hover-background: var(--skein-row-hover);
+  --toolbarbutton-active-background: var(--skein-row-press);
+
+  &[hidden] {
+    display: none;
+  }
+
+  > #skein-spaces-widget {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    gap: 4px;
+  }
+
+  .skein-spaces-list {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Sidebar modes.
+ *  - Compact (Ctrl+Alt+C, [skein-compact]): a strip one button wide. Tabs
+ *    and pins are icons; Essentials fold into the grid button; the space
+ *    header shows only its icon; the toolbar stacks.
+ *  - Show on hover (Ctrl+Alt+B, [skein-sidebar-hidden]): the sidebar keeps
+ *    its place in the layout but slides out with a negative margin, so the
+ *    page widens smoothly; reaching the edge glides it back over the page
+ *    with translate (no layout change). It can be resized by its grip.
+ * ------------------------------------------------------------------- */
+
+/* The Essentials button only exists where the tiles do not fit. */
+.skein-essentials-button {
+  display: none;
+}
+
+:root[skein-sidebar-toolbar][skein-compact] {
+  #sidebar-container {
+    --skein-edge: 8px;
+    width: var(--skein-compact-w) !important;
+    min-width: var(--skein-compact-w) !important;
+    max-width: var(--skein-compact-w) !important;
+
+    > sidebar-main {
+      min-width: 0 !important;
+      max-width: none !important;
+      width: 100% !important;
+    }
+  }
+
+  #sidebar-launcher-splitter {
+    display: none;
+  }
+
+  /* The toolbar stacks into one column. */
+  #nav-bar {
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0 6px !important;
+  }
+
+  #nav-bar-customization-target {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #PanelUI-button {
+    margin: 0 0 2px !important;
+  }
+
+  #nav-bar #sidebar-button {
+    display: none;
+  }
+
+  /* The address field becomes one button that floats it over the page. */
+  #urlbar-container {
+    position: static !important;
+    width: var(--skein-row-h) !important;
+    max-width: var(--skein-row-h) !important;
+    height: var(--skein-row-h);
+    margin-block-start: 4px !important;
+    overflow: clip;
+  }
+
+  #urlbar:not([breakout-extend], [focused]) {
+    width: var(--skein-row-h) !important;
+
+    .urlbar-input-box,
+    #skein-copy-url-button,
+    #identity-permission-box,
+    #tracking-protection-icon-container,
+    .identity-box-button > :not(#identity-icon) {
+      display: none !important;
+    }
+  }
+
+  #skein-space-header {
+    justify-content: center;
+    width: var(--skein-row-h);
+    margin-inline: auto;
+    padding: 0;
+
+    > .skein-space-header-name,
+    &::after {
+      display: none;
+    }
+  }
+
+  .skein-essentials-button:not([hidden]) {
+    display: flex;
+  }
+
+  #pinned-tabs-container .tabbrowser-tab[skein-essential] {
+    display: none !important;
+  }
+
+  #skein-media,
+  #skein-drop-zones {
+    display: none !important;
+  }
+
+  #skein-sidebar-footer {
+    flex-direction: column;
+    padding: 6px 0 8px;
+    gap: 2px;
+
+    > #skein-spaces-widget {
+      flex-direction: column;
+      flex: none;
+    }
+
+    .skein-spaces-list {
+      flex-direction: column;
+      flex: none;
+      max-height: 40vh;
+      overflow-y: auto;
+    }
+  }
+}
+
+/* Compact address field: only the padlock (or the page's identity icon). */
+:root[skein-sidebar-toolbar][skein-compact] #urlbar:not([breakout-extend], [focused]) {
+  #tracking-protection-icon-container,
+  #identity-permission-box,
+  #notification-popup-box,
+  .urlbar-input-box,
+  .urlbar-page-action,
+  #page-action-buttons,
+  #skein-copy-url-button {
+    display: none !important;
+  }
+
+  .urlbar-input-container {
+    justify-content: center;
+    padding: 0 !important;
+  }
+
+  #identity-box {
+    margin: 0 !important;
+  }
+}
+
+/* Compact tabs: square icon rows centred in the strip. */
+@media -moz-pref("skein.ui.zen") {
+  :root[skein-sidebar-toolbar][skein-compact] #tabbrowser-tabs[orient="vertical"]:not([expanded]) {
+    --tab-inner-inline-margin: 8px;
+
+    .tabbrowser-tab {
+      padding-inline: 8px !important;
+    }
+
+    #pinned-tabs-container .tabbrowser-tab:not([skein-essential]) {
+      margin-block-start: 0 !important;
+
+      > .tab-stack::before {
+        display: none;
+      }
+
+      &:not([selected]) .tab-background {
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+
+      &:not([selected]):hover .tab-background {
+        background-color: var(--skein-row-hover) !important;
+      }
+
+      .skein-pin-button {
+        display: none !important;
+      }
+    }
+
+    #tabs-newtab-button {
+      margin-inline: 8px !important;
+    }
+
+    .tabbrowser-tab {
+      max-width: var(--skein-compact-w) !important;
+    }
+
+    .tab-content {
+      justify-content: center;
+      padding-inline: 0 !important;
+    }
+
+    .tab-close-button,
+    .tab-audio-button {
+      display: none !important;
+    }
+  }
+}
+
+.skein-essentials-button {
+  appearance: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--skein-row-h);
+  height: var(--skein-row-h);
+  margin: 4px auto 2px;
+  padding: 0;
+  border: none;
+  border-radius: var(--skein-row-r);
+  background: transparent url("chrome://browser/content/skein/icons/ui-grid.svg") center / 15px no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  color: inherit;
+  opacity: 0.8;
+  transition: background-color 120ms ease, opacity 120ms ease, scale 120ms ease-out;
+
+  &:hover,
+  &[open] {
+    opacity: 1;
+    background-color: var(--skein-row-hover);
+  }
+
+  &[open] {
+    background-color: var(--skein-row-press);
+  }
+
+  &:active {
+    scale: 0.94;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--skein-ui-accent);
+    outline-offset: -2px;
+  }
+}
+
+/* The Essentials panel: every Essential as a tile, four to a row. */
+#skein-essentials-panel {
+  --arrowpanel-padding: 8px;
+
+  .skein-ess-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 72px);
+    gap: 6px;
+    max-width: 330px;
+  }
+
+  .skein-ess-tile {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    height: 66px;
+    padding: 10px 4px 6px;
+    border: none;
+    border-radius: var(--skein-tile-r);
+    background: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.065));
+    color: inherit;
+    font: menu;
+    font-size: 11px;
+    transition: background-color 120ms ease, scale 120ms ease-out;
+
+    &:hover {
+      background: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.11));
+    }
+
+    &:active {
+      scale: 0.96;
+    }
+
+    &[selected] {
+      background: color-mix(in srgb, var(--skein-ui-accent) 18%, transparent);
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--skein-ui-accent) 55%, transparent);
+    }
+
+    &[pending] .skein-ess-icon {
+      opacity: 0.72;
+      filter: saturate(0.75);
+    }
+  }
+
+  .skein-ess-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+
+  .skein-ess-label {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .skein-ess-empty {
+    grid-column: 1 / -1;
+    max-width: 280px;
+    margin: 4px;
+    font: menu;
+    color: color-mix(in srgb, currentColor 65%, transparent);
+  }
+}
+
+/* Show on hover. */
 :root[skein-sidebar-toolbar] #sidebar-container,
 :root:not([skein-sidebar-toolbar]) sidebar-main {
   transition:
@@ -340,20 +1369,24 @@ tab-group[skein-space-hidden] {
     translate calc(var(--skein-motion) * 260ms) var(--skein-ease);
 }
 
-:root:is([skein-compact], [skein-sidebar-hidden]):not([inFullscreen], [customizing]) {
+:root[skein-sidebar-hidden]:not([inFullscreen], [customizing]) {
   :is(:root[skein-sidebar-toolbar] #sidebar-container, :root:not([skein-sidebar-toolbar]) sidebar-main) {
     position: relative;
     z-index: 11;
     margin-inline-start: calc(-1 * var(--skein-sidebar-w, 260px) + 8px);
-    background-color: var(--skein-zen-frame, var(--toolbar-bgcolor));
+    background: var(--skein-frame-paint, var(--skein-zen-frame, var(--toolbar-bgcolor)));
+    background-size: 100vw 100vh;
+    background-repeat: no-repeat;
+    background-position: 0 calc(-1 * var(--skein-browser-y, 0px));
     border-start-end-radius: 12px;
     border-end-end-radius: 12px;
+    will-change: translate;
     transition:
       margin-inline-start calc(var(--skein-motion) * 300ms) var(--skein-ease),
       translate calc(var(--skein-motion) * 260ms) var(--skein-ease) var(--skein-reveal-delay);
 
-    /* The reveal shadow is drawn once and faded: animating a 40px blur
-     * itself would re-rasterize it every frame over the page. */
+    /* The reveal shadow is drawn once and faded: animating a large blur
+     * would re-rasterize it every frame over the page. */
     &::before {
       content: "";
       position: absolute;
@@ -364,6 +1397,20 @@ tab-group[skein-space-hidden] {
       opacity: 0;
       pointer-events: none;
       transition: opacity calc(var(--skein-motion) * 200ms) ease var(--skein-reveal-delay);
+    }
+
+    /* A grip at its edge says it can be found again. */
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      inset-inline-end: 2px;
+      width: 4px;
+      height: 56px;
+      margin-top: -28px;
+      border-radius: 2px;
+      background: color-mix(in srgb, currentColor 35%, transparent);
+      transition: opacity 160ms ease;
     }
 
     &:hover,
@@ -378,6 +1425,10 @@ tab-group[skein-space-hidden] {
         opacity: 1;
         transition-delay: 0ms;
       }
+
+      &::after {
+        opacity: 0;
+      }
     }
 
     /* Sidebar on the right: mirror everything. */
@@ -385,6 +1436,7 @@ tab-group[skein-space-hidden] {
       margin-inline-start: 0;
       margin-inline-end: calc(-1 * var(--skein-sidebar-w, 260px) + 8px);
       border-radius: 12px 0 0 12px;
+      background-position: calc(var(--skein-sidebar-w, 260px) - 100vw) calc(-1 * var(--skein-browser-y, 0px));
 
       &:hover,
       &:focus-within,
@@ -395,155 +1447,295 @@ tab-group[skein-space-hidden] {
       }
     }
   }
+
+  /* It floats, so the page card owns the full height and Firefox's
+   * splitter (which would sit in the page) gives way to the grip. */
+  #sidebar-launcher-splitter {
+    display: none;
+  }
 }
 
 :root[skein-sidebar-toolbar] #sidebar-container[sidebar-positionend],
 :root:not([skein-sidebar-toolbar]) sidebar-main[sidebar-positionend] {
   transition:
     margin-inline-end calc(var(--skein-motion) * 300ms) var(--skein-ease),
-    translate calc(var(--skein-motion) * 260ms) var(--skein-ease),
-    box-shadow calc(var(--skein-motion) * 260ms) ease;
+    translate calc(var(--skein-motion) * 260ms) var(--skein-ease);
 }
 
-/* Zen-style top-left controls: menu (three dots) then the sidebar toggle. */
-
-@media -moz-pref("skein.ui.zen") {
-  #PanelUI-button {
-    order: -1;
-    margin-inline-start: 4px;
+/* Firefox draws the address field in the top layer (a popover), where the
+ * sidebar's translate does not reach it: it slides with the same motion. */
+:root[skein-sidebar-toolbar][skein-sidebar-hidden]:not([inFullscreen], [customizing]) {
+  #urlbar:not([breakout-extend]) {
+    transition: translate calc(var(--skein-motion) * 260ms) var(--skein-ease) var(--skein-reveal-delay);
   }
 
-  #PanelUI-menu-button {
-    list-style-image: url("chrome://global/skin/icons/more.svg");
+  #sidebar-container:is(:hover, :focus-within, :has([open], [panelopen])) #urlbar:not([breakout-extend]),
+  &:is([skein-sidebar-held], [skein-edge-reveal="side"]) #urlbar:not([breakout-extend]) {
+    translate: calc(var(--skein-sidebar-w, 260px) - 8px) 0;
+    transition-delay: 0ms;
   }
 
-  :root[skein-sidebar-hidden] #sidebar-button {
-    opacity: 0.6;
+  #sidebar-container[sidebar-positionend]:is(:hover, :focus-within, :has([open], [panelopen])) #urlbar:not([breakout-extend]),
+  &:is([skein-sidebar-held], [skein-edge-reveal="side"]) #sidebar-container[sidebar-positionend] #urlbar:not([breakout-extend]) {
+    translate: calc(-1 * var(--skein-sidebar-w, 260px) + 8px) 0;
   }
 }
 
-/* Sidebar toolbar: with vertical tabs the navigation bar sits at the top of
- * the sidebar (Zen's single-toolbar layout). */
+/* The resize grip of a sidebar that shows on hover. */
+#skein-sidebar-resizer {
+  display: none;
+}
 
-:root[skein-sidebar-toolbar] {
-  #sidebar-container {
-    flex-direction: column;
+:root[skein-sidebar-toolbar][skein-sidebar-hidden]:not([skein-compact], [customizing]) #skein-sidebar-resizer {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: -3px;
+  width: 7px;
+  z-index: 3;
+  cursor: ew-resize;
 
-    > sidebar-main {
-      flex: 1;
-    }
-  }
-
-  #PanelUI-button {
+  &::before {
+    content: "";
     position: absolute;
-    top: 6px;
-    inset-inline-start: 4px;
-    margin: 0 !important;
+    top: 12px;
+    bottom: 12px;
+    inset-inline-start: 3px;
+    width: 1px;
+    border-radius: 1px;
+    background: transparent;
+    transition: background-color 120ms ease;
   }
 
-  #sidebar-button {
-    order: -1;
-    margin-inline-start: 32px !important;
+  &:hover::before,
+  &[active]::before {
+    background: color-mix(in srgb, var(--skein-ui-accent) 70%, transparent);
+  }
+}
+
+/* Sidebar width: between 180px and 520px when expanded, so dragging it
+ * narrow never collapses it by accident (compact is its own mode). Nothing
+ * eases while it is being resized. */
+@media -moz-pref("skein.ui.zen") {
+  :root[skein-sidebar-toolbar]:not([skein-compact]) #sidebar-container {
+    min-width: 180px !important;
+    max-width: 520px !important;
   }
 
-  #nav-bar {
-    background: transparent !important;
-    border: none !important;
-    padding: 6px 4px 2px;
-    max-width: 100%;
-  }
-
-  #sidebar-container {
-    position: relative;
-  }
-
-  /* One row of buttons. The site line and the Spaces switcher are absolutely
-   * positioned so the toolbar's overflow logic never pushes them into the
-   * >> menu. */
-  #nav-bar {
-    position: static !important;
-    padding-bottom: 38px;
-  }
-
-  #nav-bar :is(#firefox-view-button, #alltabs-button, #vertical-spacer, #nav-bar-overflow-button, .titlebar-spacer, #customizableui-special-spring1, #customizableui-special-spring2) {
-    display: none;
-  }
-
-  #urlbar-container {
-    position: absolute !important;
-    top: 44px;
-    inset-inline: 6px;
-    width: auto !important;
+  :root[skein-sidebar-toolbar]:not([skein-compact]) sidebar-main {
     min-width: 0 !important;
     max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
   }
+}
 
-  #skein-spaces-widget {
-    position: absolute !important;
-    bottom: 8px;
-    inset-inline-end: 8px;
-    max-width: calc(100% - 128px);
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 !important;
-    z-index: 2;
-  }
+:root[skein-resizing] :is(#sidebar-container, sidebar-main, #tabbrowser-tabbox, #skein-notes, #skein-topbar, #navigator-toolbox, #skein-media) {
+  transition: none !important;
+}
 
-  /* At rest the address field is Zen's single-toolbar field: a soft
-   * rounded control with the padlock and the site (skein.ui.urlDomainOnly),
-   * and a copy button on hover. Click it (or Ctrl+L / Ctrl+T) and it floats
-   * over the page with the whole address. Adapted from Zen Browser
-   * (MPL-2.0), src/zen/common/styles/zen-omnibox.css. */
-  #urlbar:not([breakout-extend], [focused]) {
-    --urlbar-height: 34px;
-    --urlbar-min-height: 34px;
-    font-size: 13px;
-    cursor: default;
-
-    --toolbar-field-background-color: var(--skein-field-bg, light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07)));
-    --toolbar-field-border-color: var(--skein-field-border, transparent);
-
-    .urlbar-background {
-      box-shadow: none;
-      border-radius: 10px;
-      transition: background-color calc(var(--skein-motion, 1) * 120ms) ease;
-    }
-
-    .urlbar-input-box {
-      font-weight: 500;
-    }
-
-    .urlbar-input {
-      cursor: default;
-
-      &::placeholder {
-        text-overflow: ellipsis;
-      }
-    }
-
-    &:hover {
-      --toolbar-field-background-color: var(--skein-field-bg, light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.11)));
-    }
-
-    :is(#page-action-buttons, .urlbar-go-button, #urlbar-searchmode-switcher, .searchmode-switcher) {
+/* ---------------------------------------------------------------------
+ * Horizontal tabs. Firefox's tab strip and toolbar, restyled to the same
+ * system: the tab strip carries the window buttons, the toolbar the address
+ * field and the spaces group. There is no hover top bar here. The toolbar's
+ * sidebar button opens the strip: a compact column with the Essentials
+ * button and this space's pins (skein.ui.horizontalStrip).
+ * ------------------------------------------------------------------- */
+@media -moz-pref("skein.ui.zen") {
+  :root:not([skein-vertical], [inFullscreen], [inDOMFullscreen], [customizing]) {
+    #firefox-view-button,
+    #alltabs-button {
       display: none !important;
     }
 
-    #skein-copy-url-button:not([disabled]) {
-      display: flex;
-      opacity: 0;
-      transition: opacity calc(var(--skein-motion, 1) * 120ms) ease;
+    #TabsToolbar {
+      --tab-min-height: var(--skein-btn);
+      --tab-block-margin: 4px;
+      --toolbarbutton-border-radius: var(--skein-btn-r);
+      --toolbarbutton-hover-background: var(--skein-row-hover);
+      --toolbarbutton-active-background: var(--skein-row-press);
+      background: transparent !important;
+      padding-inline-start: 4px;
+
+      .tab-background {
+        border-radius: var(--skein-btn-r) !important;
+        box-shadow: none !important;
+        outline: none !important;
+      }
+
+      .tabbrowser-tab:not([selected]):hover .tab-background {
+        background-color: var(--skein-row-hover) !important;
+      }
+
+      .tabbrowser-tab[selected] .tab-background {
+        background-color: var(--skein-row-selected) !important;
+        box-shadow: var(--skein-row-selected-shadow) !important;
+      }
+
+      .tab-icon-image {
+        border-radius: 4px;
+      }
+
+      .titlebar-spacer[type="pre-tabs"] {
+        display: none;
+      }
+
+      .titlebar-spacer[type="post-tabs"] {
+        min-width: 24px;
+      }
+
+      #tabbrowser-tabs {
+        border-inline-start: none !important;
+        padding-inline-start: 0 !important;
+        margin-inline-start: 0 !important;
+      }
     }
 
-    &:hover #skein-copy-url-button:not([disabled]),
-    #skein-copy-url-button[copied] {
-      opacity: 1;
+    #nav-bar {
+      padding-inline: var(--skein-edge) !important;
+      padding-block: 2px 6px !important;
+      background: transparent !important;
+      --toolbarbutton-outer-padding: 1px;
+      --toolbarbutton-inner-padding: calc((var(--skein-btn) - var(--skein-icon)) / 2);
+      --toolbarbutton-border-radius: var(--skein-btn-r);
+      --toolbarbutton-hover-background: var(--skein-row-hover);
+      --toolbarbutton-active-background: var(--skein-row-press);
+    }
+
+    #PanelUI-button {
+      order: -1;
+      margin-inline: 0 4px !important;
+      border: none !important;
+      padding: 0 !important;
+    }
+
+    #urlbar-container {
+      margin-inline: 6px !important;
+    }
+
+    #urlbar:not([breakout-extend], [focused]) {
+      --toolbar-field-background-color: var(--skein-field-bg, var(--skein-row-hover));
+      --toolbar-field-border-color: var(--skein-field-border, transparent);
+
+      .urlbar-background {
+        border-radius: var(--skein-row-r);
+        box-shadow: none;
+      }
+
+      &:hover {
+        --toolbar-field-background-color: var(--skein-field-bg, var(--skein-row-press));
+      }
+    }
+
+    #urlbar:is([breakout-extend], [focused]) .urlbar-background {
+      border-radius: var(--skein-surface-r) !important;
+    }
+
+    /* The page card under the toolbar, with the frame's gap on each side. */
+    #tabbrowser-tabbox {
+      margin: 0 var(--skein-zen-gap, 8px) var(--skein-zen-gap, 8px) !important;
+    }
+
+    &[skein-strip-open] #tabbrowser-tabbox {
+      margin-inline-start: 0 !important;
+    }
+
+    &[skein-strip-open][skein-sidebar-end] #tabbrowser-tabbox {
+      margin-inline: 0 var(--skein-zen-gap, 8px) !important;
+    }
+
+    /* The launcher has nothing to show with the tools hidden. */
+    &[skein-hide-tools] #sidebar-container:not(:has(#sidebar-box:not([hidden]))) sidebar-main {
+      display: none;
+    }
+
+    /* While the strip shows the pins, the tab strip does not repeat them. */
+    &[skein-strip-open] #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[pinned] {
+      display: none !important;
+    }
+
+    #nav-bar #sidebar-button[checked] > .toolbarbutton-icon {
+      background-color: transparent;
+    }
+
+    &[skein-strip-open] #nav-bar #sidebar-button > .toolbarbutton-icon {
+      background-color: var(--skein-row-press);
+    }
+  }
+}
+
+#skein-strip {
+  display: none;
+}
+
+:root:not([skein-vertical], [inFullscreen], [inDOMFullscreen], [customizing])[skein-strip-open] #skein-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--skein-row-gap);
+  box-sizing: border-box;
+  width: var(--skein-compact-w);
+  padding: 0 8px var(--skein-zen-gap, 8px);
+  color: light-dark(#1b1a20, #ece9f2);
+  animation: skein-fade-in calc(var(--skein-motion) * 160ms) ease-out;
+
+  > .skein-essentials-button:not([hidden]) {
+    display: flex;
+    margin: 0 0 6px;
+  }
+
+  > .skein-strip-pins {
+    display: flex;
+    flex-direction: column;
+    gap: var(--skein-row-gap);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .skein-strip-pin {
+    appearance: none;
+    width: var(--skein-row-h);
+    height: var(--skein-row-h);
+    padding: 0;
+    border: none;
+    border-radius: var(--skein-row-r);
+    background: transparent center / 16px no-repeat;
+    transition: background-color 120ms ease, scale 120ms ease-out;
+
+    &:hover {
+      background-color: var(--skein-row-hover);
+    }
+
+    &:active {
+      scale: 0.94;
+    }
+
+    &[selected] {
+      background-color: var(--skein-row-selected);
+      box-shadow: var(--skein-row-selected-shadow);
+    }
+
+    &[pending] {
+      opacity: 0.72;
     }
   }
 
-  /* Focused address field floats over the page, centered, like Zen. */
+  &[empty]::after {
+    content: "";
+    width: 20px;
+    height: 1px;
+    margin-top: 6px;
+    background: var(--skein-hairline);
+  }
+}
+
+:root[skein-sidebar-end] #skein-strip {
+  order: 3;
+}
+
+/* Focused (click, Ctrl+L, Ctrl+T), the address field floats over the page,
+ * centred on the page card. */
+:root[skein-sidebar-toolbar] {
   #urlbar:is([breakout-extend], [focused]) {
     position: fixed !important;
     --skein-float-w: min(720px, calc(var(--skein-card-w, 100vw) - 64px));
@@ -571,86 +1763,6 @@ tab-group[skein-space-hidden] {
     pointer-events: none;
     animation: skein-fade-in 180ms ease-out;
   }
-
-  #tabbrowser-tabbox {
-    margin-top: var(--skein-zen-gap, 8px);
-  }
-
-  #navigator-toolbox:not(:has(#PersonalToolbar:not([collapsed]))) {
-    display: none;
-  }
-}
-
-:root[skein-compact][skein-sidebar-toolbar] #tabbrowser-tabbox {
-  margin-top: 8px;
-}
-
-/* Essentials: pinned tabs as a grid of tiles at the top of the sidebar.
- * Drag any tab here to keep it. */
-
-@media -moz-pref("skein.ui.zen") {
-  #tabbrowser-tabs[orient="vertical"][expanded] > #pinned-tabs-container {
-    --tab-min-height: 40px;
-    --tab-block-margin: 0px;
-
-    /* auto-fill, not Firefox's auto-fit: one pinned tab is a tile, not a
-     * full-width bar that reads as a search field. Zen: up to four a row
-     * (zen-tabs/vertical-tabs.css, MPL-2.0). */
-    &::part(items-wrapper) {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(max(23.7%, 48px), 1fr));
-      grid-auto-rows: auto;
-      gap: 4px;
-      padding: 2px 10px 2px 11px !important;
-    }
-
-    .tabbrowser-tab {
-      width: auto !important;
-      min-width: 0 !important;
-      max-width: none !important;
-      padding: 0 !important;
-
-      .tab-background {
-        margin: 0 !important;
-        border-radius: 10px;
-      }
-
-      &:not([selected]) .tab-background {
-        background-color: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
-      }
-
-      &:not([selected]):hover .tab-background {
-        background-color: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.11));
-      }
-
-      &[selected] .tab-background {
-        background-color: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.2));
-        box-shadow: 0 0.8px 1.5px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.05));
-      }
-
-      .tab-content {
-        justify-content: center;
-        padding-inline: 0;
-      }
-
-      .tab-label-container,
-      .tab-close-button {
-        display: none;
-      }
-    }
-  }
-
-  #vertical-pinned-tabs-splitter {
-    min-height: 1px !important;
-    margin-block: 2px 0 !important;
-    margin-inline: 18px 17px;
-    border-top: 1px solid color-mix(in srgb, currentColor 9%, transparent);
-  }
-}
-
-/* Placeholder tab behind the empty home page never shows in the sidebar. */
-.tabbrowser-tab[skein-empty] {
-  display: none !important;
 }
 
 /* Glance: a link opened as a floating card over a dimmed backdrop. */
@@ -810,7 +1922,7 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* Tab close button: right side, shown on hover (Zen). skein.ui.tabCloseButton
+/* Tab close button: right side, shown on hover. skein.ui.tabCloseButton
  * = "hover" | "always" | "never". */
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) .tab-close-button {
   margin-inline-start: auto;
@@ -851,209 +1963,6 @@ tab-group[skein-space-hidden] {
   opacity: 0.7;
 }
 
-/* Top bar: see "Window chrome" at the end of this file. */
-
-/* Firefox's own window buttons would duplicate the top bar's. */
-@media -moz-pref("skein.ui.topBar") {
-  :root[skein-sidebar-toolbar] #nav-bar .titlebar-buttonbox-container {
-    display: none !important;
-  }
-}
-
-/* While Glance is open, the tab it came from still looks selected. */
-#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[skein-glance-opener] .tab-background {
-  background-color: light-dark(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.18));
-  box-shadow: 0 0.8px 1.5px 0px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.05));
-}
-
-/* Like Zen without its URL field: no address line in the sidebar. Ctrl+L,
- * Ctrl+T and the new-tab button float the address bar over the page.
- * skein.ui.sidebarUrlbar brings the quiet address line back. */
-@media not -moz-pref("skein.ui.sidebarUrlbar") {
-  :root[skein-sidebar-toolbar]:not([skein-integrity-probe]) {
-    #nav-bar {
-      padding-bottom: 2px;
-    }
-
-    #urlbar:not([focused], [breakout-extend]) {
-      opacity: 0;
-      pointer-events: none;
-    }
-  }
-}
-
-/* Tab feel, ported from Zen (zen-browser/desktop, MPL-2.0,
- * src/zen/tabs/zen-tabs/vertical-tabs.css): tabs press in slightly when
- * clicked, their buttons a little more; favicons get soft corners. */
-@media -moz-pref("skein.ui.zen") {
-  #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab {
-    transition: scale 100ms ease;
-
-    .tab-content > :is(image, .tab-close-button) {
-      transition: scale 100ms ease;
-    }
-
-    #tabbrowser-tabs:not([movingtab]) &:active:not(:has(.tab-content > :is(image, .tab-close-button):active)) {
-      scale: 0.98;
-      rotate: 0.01deg;
-    }
-
-    #tabbrowser-tabs:not([movingtab]) & .tab-content > :is(image, .tab-close-button):active {
-      scale: 0.97;
-    }
-
-    .tab-icon-image {
-      border-radius: 4px;
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #tabbrowser-tabs .tabbrowser-tab,
-  #tabbrowser-tabs .tab-content > image {
-    transition: none !important;
-  }
-}
-
-/* A hidden sidebar always leaves a visible grip at its edge, so it can be
- * found again; the top bar also has a sidebar button. */
-:root:is([skein-compact], [skein-sidebar-hidden]):not([inFullscreen], [customizing]) :is(:root[skein-sidebar-toolbar] #sidebar-container, :root:not([skein-sidebar-toolbar]) sidebar-main)::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  inset-inline-end: 2px;
-  width: 4px;
-  height: 56px;
-  margin-top: -28px;
-  border-radius: 2px;
-  background: color-mix(in srgb, currentColor 35%, transparent);
-  transition: opacity 160ms ease;
-}
-
-:root:is([skein-compact], [skein-sidebar-hidden]) :is(#sidebar-container, sidebar-main):is(:hover, :focus-within)::after,
-:root:is([skein-sidebar-held], [skein-edge-reveal="side"]) :is(#sidebar-container, sidebar-main)::after {
-  opacity: 0;
-}
-
-
-/* Sidebar polish (Zen parity): quiet toolbar buttons with no stuck pressed
- * look, Zen's 36px tab rows, no rule above the bottom buttons. */
-@media -moz-pref("skein.ui.zen") {
-  :root[skein-sidebar-toolbar] #nav-bar {
-    --toolbarbutton-border-radius: 8px;
-    --toolbarbutton-hover-background: color-mix(in srgb, currentColor 9%, transparent);
-    --toolbarbutton-active-background: color-mix(in srgb, currentColor 15%, transparent);
-
-    #sidebar-button[checked] > .toolbarbutton-badge-stack,
-    #sidebar-button[checked]:not(:hover) > .toolbarbutton-icon {
-      background-color: transparent !important;
-    }
-
-    #sidebar-button[checked]:hover > .toolbarbutton-badge-stack {
-      background-color: var(--toolbarbutton-hover-background) !important;
-    }
-
-    .toolbarbutton-1[disabled] {
-      opacity: 0.35;
-    }
-  }
-
-  :root[skein-sidebar-toolbar] #PanelUI-menu-button {
-    --toolbarbutton-border-radius: 8px;
-    --toolbarbutton-hover-background: color-mix(in srgb, currentColor 9%, transparent);
-    --toolbarbutton-active-background: color-mix(in srgb, currentColor 15%, transparent);
-  }
-
-  #tabbrowser-tabs[orient="vertical"] {
-    --tab-min-height: 36px;
-    --tab-block-margin: 0px;
-  }
-
-  #tabs-newtab-button,
-  #vertical-tabs-newtab-button {
-    color: color-mix(in srgb, currentColor 70%, transparent);
-  }
-
-  sidebar-main {
-    --tabstrip-inner-border: 1px solid transparent;
-  }
-}
-
-/* Spaces footer (Zen): with the sidebar tools hidden, the space icons sit
- * centred at the bottom of the sidebar and "+" (new space) at the far end.
- * skein.ui.sidebarTools brings back history/bookmarks/settings on the left. */
-:root[skein-sidebar-toolbar][skein-hide-tools] {
-  #sidebar-container {
-    padding-block-end: 40px;
-  }
-
-  #skein-spaces-widget {
-    inset-inline: 10px;
-    bottom: 6px;
-    max-width: none;
-    height: 32px;
-    overflow: visible;
-  }
-
-  /* Tools on the left, spaces centered in what is left, + on the right.
-   * Hidden tools collapse, so nothing needs fixed offsets. */
-  .skein-spaces-list {
-    flex: 1;
-    min-width: 0;
-    justify-content: center;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-}
-
-/* A space with an icon shows a monochrome line icon instead of the dot. */
-.skein-space-button[has-icon]:not([show-label]) {
-  background-image: none;
-  -moz-context-properties: fill, fill-opacity;
-  fill: currentColor;
-
-  > .toolbarbutton-icon {
-    display: block;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    padding: 0;
-  }
-}
-
-.skein-space-button[has-icon][selected]:not([show-label]) {
-  fill: var(--skein-space-color, currentColor);
-  background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 14%, transparent);
-}
-
-#skein-space-header > .skein-space-header-dot {
-  -moz-context-properties: fill;
-  fill: var(--skein-space-color, currentColor);
-}
-
-#skein-space-header[has-icon] > .skein-space-header-dot {
-  width: 14px;
-  height: 14px;
-  margin-inline: -3px;
-  border-radius: 0;
-  background: none;
-}
-
-/* Dropping a dragged tab on a space moves it there. */
-:is(.skein-space-button, #skein-space-header)[skein-tab-dragover] {
-  opacity: 1;
-  background-color: color-mix(in srgb, var(--skein-space-color, currentColor) 28%, transparent);
-  outline: 2px solid var(--skein-space-color, currentColor);
-  outline-offset: 1px;
-}
-
-/* New Tab sits at the top of the tab list, under the Essentials (Zen's
- * default; skein.ui.newTabTop = false puts it after the tabs). */
-@media -moz-pref("skein.ui.newTabTop") {
-  #tabbrowser-tabs[orient="vertical"] #tabbrowser-arrowscrollbox-periphery {
-    order: -1;
-  }
-}
 
 /* ---------------------------------------------------------------------
  * Theming. Every space has a theme (SkeinSpaces sets the attributes and
@@ -1145,7 +2054,7 @@ tab-group[skein-space-hidden] {
   }
 
   /* A sidebar that slides over the page paints the frame itself. */
-  :root:is([skein-compact], [skein-sidebar-hidden]):not([inFullscreen], [customizing]) :is(:root[skein-sidebar-toolbar] #sidebar-container, :root:not([skein-sidebar-toolbar]) sidebar-main) {
+  :root[skein-sidebar-hidden]:not([inFullscreen], [customizing]) :is(:root[skein-sidebar-toolbar] #sidebar-container, :root:not([skein-sidebar-toolbar]) sidebar-main) {
     background: var(--skein-frame-paint);
     background-size: 100vw 100vh;
     background-repeat: no-repeat;
@@ -1173,7 +2082,7 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* Menus and panels: Zen's roomier items and rounder corners. */
+/* Menus and panels: roomier items and rounder corners. */
 @media -moz-pref("skein.ui.zen") {
   menupopup,
   panel {
@@ -1190,19 +2099,10 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* A space without Essentials leaves no gap: the pinned area collapses when
- * every pinned tab belongs to another space. */
-#tabbrowser-tabs[orient="vertical"] > #pinned-tabs-container:not(:has(> .tabbrowser-tab:not([skein-space-hidden], [skein-empty], [skein-glance]))) {
-  display: none;
-
-  & + #vertical-pinned-tabs-splitter {
-    display: none;
-  }
-}
 
 @media -moz-pref("skein.ui.zen") {
   /* Folders (tab groups): a quiet label with a colour dot instead of a
-   * filled pill, and a thin guide line, like Zen's folders. */
+   * filled pill, and a thin guide line. */
   #tabbrowser-tabs[orient="vertical"][expanded] tab-group {
     .tab-group-label-container {
       padding-inline: 6px 4px;
@@ -1244,8 +2144,9 @@ tab-group[skein-space-hidden] {
 }
 
 @media -moz-pref("skein.ui.zen") {
-  /* Unloaded tabs read as resting, like Zen. */
-  #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[pending]:not([selected]) .tab-content {
+  /* Unloaded tabs read as resting. Kept tabs (Essentials, pins) only dim
+   * their icon, see "Essentials and pins". */
+  #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[pending]:not([selected], [pinned]) .tab-content {
     opacity: 0.6;
   }
 
@@ -1255,15 +2156,16 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* Media controls (Zen): a compact card above the space icons while a tab
+
+/* Media controls: a compact card above the footer while a tab
  * you are not looking at plays audio or video. */
 #skein-media {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  margin: 4px 14px 2px 15px;
-  padding: 4px 4px 4px 10px;
+  margin: 4px var(--skein-edge) 2px;
+  padding: 4px 4px 4px var(--skein-icon-inset);
   /* Long titles must never widen the sidebar. */
   contain: inline-size;
   min-width: 0;
@@ -1479,32 +2381,6 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* Easier to reach: the hidden top bar's sliver fills the whole gap above
- * the page card (never the page itself). Both slide on their own compositor
- * layer, so revealing them does not repaint the page. */
-:root:is([skein-compact], [skein-sidebar-hidden]):not([inFullscreen], [customizing]) :is(:root[skein-sidebar-toolbar] #sidebar-container, :root:not([skein-sidebar-toolbar]) sidebar-main) {
-  will-change: translate;
-}
-
-/* Sidebar resizing: in the Zen layout the sidebar stays between 180px and
- * 520px wide, so dragging it narrow never collapses it to Firefox's icon
- * strip (which the footer, space header and Essentials do not support).
- * Nothing eases while the splitter is dragged. */
-@media -moz-pref("skein.ui.zen") {
-  :root[skein-sidebar-toolbar] sidebar-main {
-    min-width: 180px !important;
-    max-width: 520px !important;
-  }
-}
-
-:root[skein-resizing] :is(#sidebar-container, sidebar-main, #tabbrowser-tabbox, #skein-notes, #skein-topbar, #navigator-toolbox, #skein-media) {
-  transition: none !important;
-}
-
-/* A hidden sidebar is not resizable; its splitter would float in the page. */
-:root:is([skein-compact], [skein-sidebar-hidden]):not([customizing]) #sidebar-launcher-splitter {
-  display: none;
-}
 
 /* ---------------------------------------------------------------------
  * One visual system. Every Skein surface uses these: the accent is the
@@ -1544,45 +2420,6 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* The space header reads like the rows under it: same type, same icon
- * column, same hover pill; a chevron says it opens a menu. */
-@media -moz-pref("skein.ui.zen") {
-  #skein-space-header {
-    min-height: 32px;
-    margin: 4px 14px 2px 15px;
-    padding-inline: var(--skein-header-pad, 12px) 8px;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    opacity: 1;
-
-    > .skein-space-header-name {
-      flex: 0 1 auto;
-      margin-inline-start: var(--skein-header-name-gap, 3px);
-    }
-
-    &::after {
-      content: "";
-      width: 12px;
-      height: 12px;
-      margin-inline-start: 2px;
-      background: url("chrome://global/skin/icons/arrow-down.svg") center / 12px no-repeat;
-      -moz-context-properties: fill;
-      fill: currentColor;
-      opacity: 0;
-      transition: opacity 120ms ease;
-    }
-
-    &:hover {
-      opacity: 1;
-      background-color: var(--skein-ui-hover);
-
-      &::after {
-        opacity: 0.6;
-      }
-    }
-  }
-}
 
 /* The floating address bar: one solid surface, roomy input, results in
  * the same quiet type as the sidebar, selection tinted by the space. */
@@ -1830,22 +2667,25 @@ tab-group[skein-space-hidden] {
   scale: 0.96;
 }
 
+
 /* ---------------------------------------------------------------------
- * Window chrome: the top bar.
+ * Window chrome: the top bar (vertical tabs only; with horizontal tabs the
+ * tab strip carries the window buttons).
  *
- * Hidden until the pointer reaches the top edge of the window. It hangs from
- * the window's top border, from the page card's edge to the far end of the
- * window, so the window buttons sit in the corner where a pointer slammed
- * into the top-right corner lands. Its lower corners curve outward into the
- * page (fillets), so the bar, the sidebar and the frame read as one surface.
- * The sidebar uses the same reveal shadow.
+ * Hidden until the pointer reaches the top edge of the window. It spans
+ * from the page card's edge to the far end of the window, so the window
+ * buttons sit in the top-right corner where Windows users expect them and
+ * where a pointer thrown into the corner lands. It paints the same frame as
+ * the sidebar, aligned to the window, so where the two meet there is no line:
+ * one surface. Its shadow falls only on the page, never on the sidebar. Its
+ * lower corners curve outward into the page (fillets).
  *
- * Skills may restyle and move all of this (it is not security UI); the
- * shape is also exposed without CSS: --skein-topbar-bg/-fg, --skein-fillet-
- * radius, and the prefs skein.ui.topBarJoin and skein.ui.topBarPinned.
+ * Skills may restyle and move all of this (it is not security UI); the shape
+ * is also exposed without CSS: --skein-topbar-bg/-fg, --skein-fillet-radius,
+ * and the prefs skein.ui.topBarJoin and skein.ui.topBarPinned.
  * ------------------------------------------------------------------- */
 :root {
-  --skein-topbar-h: 36px;
+  --skein-topbar-h: 38px;
   --skein-fillet: var(--skein-fillet-radius, 10px);
   --skein-reveal-shadow: 0 10px 30px light-dark(rgba(20, 18, 30, 0.2), rgba(0, 0, 0, 0.45));
   /* What is left of the frame to the right of the page card. */
@@ -1862,7 +2702,7 @@ tab-group[skein-space-hidden] {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding-inline: 6px;
+  padding-inline: 4px 6px;
   translate: 0 calc(-100% + 6px);
   opacity: 0.001;
   background: var(--skein-topbar-bg, var(--skein-frame-paint, var(--skein-zen-frame, var(--toolbar-bgcolor))));
@@ -1875,15 +2715,16 @@ tab-group[skein-space-hidden] {
     translate calc(var(--skein-motion) * 240ms) var(--skein-ease) var(--skein-reveal-delay),
     opacity calc(var(--skein-motion) * 160ms) ease calc(var(--skein-reveal-delay) + 60ms);
 
-  /* One shadow, drawn once and faded, and only cast down onto the page:
-   * sideways it would darken the sidebar the bar merges with. */
+  /* One shadow, drawn once and faded, cast only down onto the page card:
+   * it starts a fillet in from the bar's start so it never darkens the
+   * sidebar the bar merges with. */
   &::before {
     content: "";
     position: absolute;
-    inset: 0 var(--skein-card-end-gap) 0 0;
+    inset: 0 var(--skein-card-end-gap) 0 var(--skein-fillet);
     z-index: -1;
     box-shadow: var(--skein-reveal-shadow);
-    clip-path: inset(0 0 -80px 0);
+    clip-path: inset(100% 0 -80px 0);
     opacity: 0;
     pointer-events: none;
     transition: opacity calc(var(--skein-motion) * 200ms) ease var(--skein-reveal-delay);
@@ -1943,23 +2784,31 @@ tab-group[skein-space-hidden] {
 
   .skein-topbar-buttons {
     display: flex;
+    align-items: center;
     gap: 2px;
   }
 
   button {
-    width: 30px;
-    height: 26px;
+    width: var(--skein-btn);
+    height: 28px;
+    padding: 0;
     border: none;
-    border-radius: 8px;
-    background: transparent center / 14px no-repeat;
+    border-radius: var(--skein-btn-r);
+    background: transparent center / 16px no-repeat;
     -moz-context-properties: fill;
     fill: currentColor;
     color: inherit;
+    opacity: 0.8;
     cursor: default;
-    transition: background-color 120ms ease;
+    transition: background-color 120ms ease, opacity 120ms ease, scale 120ms ease-out;
 
     &:hover {
-      background-color: color-mix(in srgb, currentColor 12%, transparent);
+      opacity: 1;
+      background-color: var(--skein-row-press);
+    }
+
+    &:active {
+      scale: 0.94;
     }
 
     &:focus-visible {
@@ -1968,8 +2817,15 @@ tab-group[skein-space-hidden] {
     }
   }
 
+  /* The sidebar toggle only appears while the sidebar is hidden; with the
+   * sidebar on screen it would only repeat the sidebar's own button. */
   .skein-topbar-sidebar {
+    display: none;
     background-image: url("chrome://browser/skin/sidebar-collapsed.svg");
+  }
+
+  :root[skein-sidebar-hidden] & .skein-topbar-sidebar {
+    display: block;
   }
 
   .skein-win-min {
@@ -1985,13 +2841,22 @@ tab-group[skein-space-hidden] {
   }
 
   .skein-win-close {
-    background-image: url("chrome://global/skin/icons/close.svg");
+    background-image: url("chrome://browser/content/skein/icons/win-close.svg");
 
     &:hover {
       background-color: #e5484d;
       fill: #ffffff;
     }
+
+    &:active {
+      background-color: #c93a3f;
+    }
   }
+}
+
+/* Only vertical tabs have a top bar. */
+:root:not([skein-vertical]) #skein-topbar {
+  display: none;
 }
 
 /* Sidebar on the right: the bar spans the page card only. */
@@ -2001,7 +2866,7 @@ tab-group[skein-space-hidden] {
   right: var(--skein-card-end-gap);
 
   &::before {
-    inset: 0;
+    inset: 0 var(--skein-fillet) 0 0;
   }
 
   .skein-topbar-fillet.end {
@@ -2011,7 +2876,7 @@ tab-group[skein-space-hidden] {
 
 /* Sidebar on the right but tucked away: nothing is at the right edge, so the
  * bar and its window buttons go all the way there. */
-:root[skein-sidebar-end]:is([skein-compact], [skein-sidebar-hidden]) #skein-topbar {
+:root[skein-sidebar-end][skein-sidebar-hidden] #skein-topbar {
   right: 0;
 }
 
@@ -2035,7 +2900,7 @@ tab-group[skein-space-hidden] {
 }
 
 /* skein.ui.topBarPinned: the bar stays out and the page starts under it. */
-:root[skein-topbar-pinned]:not([inDOMFullscreen], [customizing]) {
+:root[skein-topbar-pinned][skein-vertical]:not([inDOMFullscreen], [customizing]) {
   #skein-topbar {
     translate: 0 0;
     opacity: 1;
@@ -2057,7 +2922,7 @@ tab-group[skein-space-hidden] {
 }
 
 /* Browser fullscreen (F11) keeps the bar, so the window buttons are one
- * slam of the pointer away; page fullscreen (video) never shows it. */
+ * throw of the pointer away; page fullscreen (video) never shows it. */
 :root:is([inDOMFullscreen], [customizing]) #skein-topbar {
   display: none;
 }
@@ -2076,49 +2941,56 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* The space switcher (header) is a button across its whole width: the
- * address field, hidden in this layout, must not sit on top of it. */
-:root[skein-sidebar-toolbar] #urlbar-container {
-  pointer-events: none;
+/* Horizontal tabs: Firefox's window buttons in the tab strip, drawn in the
+ * same style as the top bar's. */
+@media -moz-pref("skein.ui.zen") {
+  :root:not([skein-vertical]) #TabsToolbar .titlebar-buttonbox {
+    gap: 2px;
+    margin-inline-end: 6px;
+    align-items: center;
 
-  > #urlbar:is([focused], [breakout-extend]),
-  > :not(#urlbar) {
-    pointer-events: auto;
-  }
-}
+    > .titlebar-button {
+      width: var(--skein-btn);
+      height: 28px;
+      padding: 0;
+      border-radius: var(--skein-btn-r);
+      background: transparent center / 16px no-repeat !important;
+      -moz-context-properties: fill;
+      fill: currentColor;
+      appearance: none !important;
+      opacity: 0.8;
+      transition: background-color 120ms ease, opacity 120ms ease;
 
-@media -moz-pref("skein.ui.sidebarUrlbar") {
-  :root[skein-sidebar-toolbar] #urlbar-container > #urlbar {
-    pointer-events: auto;
-  }
-}
+      > .toolbarbutton-icon {
+        display: none;
+      }
 
-#skein-space-header,
-#skein-space-header > * {
-  cursor: pointer;
-}
+      &:hover {
+        opacity: 1;
+        background-color: var(--skein-row-press) !important;
+      }
+    }
 
-#skein-copy-url-button {
-  display: none;
-  list-style-image: url("chrome://browser/content/skein/icons/copy.svg");
+    > .titlebar-min {
+      background-image: url("chrome://browser/content/skein/icons/win-minimize.svg") !important;
+    }
 
-  > .urlbar-icon {
-    width: 14px;
-    height: 14px;
-    -moz-context-properties: fill, fill-opacity;
-    fill: currentColor;
-    fill-opacity: 0.8;
-  }
+    > :is(.titlebar-max, .titlebar-restore) {
+      background-image: url("chrome://browser/content/skein/icons/win-maximize.svg") !important;
+    }
 
-  &[copied] {
-    list-style-image: url("chrome://browser/content/skein/icons/check.svg");
-  }
-}
+    > .titlebar-restore {
+      background-image: url("chrome://browser/content/skein/icons/win-restore.svg") !important;
+    }
 
-/* The field is taller than the old quiet line: make room under the buttons. */
-@media -moz-pref("skein.ui.sidebarUrlbar") {
-  :root[skein-sidebar-toolbar] #nav-bar {
-    padding-bottom: 42px;
+    > .titlebar-close {
+      background-image: url("chrome://browser/content/skein/icons/win-close.svg") !important;
+
+      &:hover {
+        background-color: #e5484d !important;
+        fill: #ffffff;
+      }
+    }
   }
 }
 
@@ -2129,16 +3001,15 @@ tab-group[skein-space-hidden] {
 }
 
 @media -moz-pref("skein.ui.zen") {
-  /* Firefox's menu bar never shows (Alt, F10, the toolbar menu), as in Zen
-   * (src/zen/common/styles/zen-sidebar.css): everything it holds is in the
-   * ⋯ menu and the shortcuts. */
+  /* Firefox's menu bar never shows (Alt, F10, the toolbar menu): everything
+   * it holds is in the ∴ menu and the shortcuts. */
   #toolbar-menubar {
     display: none !important;
   }
 
   :root[skein-sidebar-toolbar] {
     /* Bookmarks and history (Ctrl+B, Ctrl+H) open as a card beside the page,
-     * not as a bare column: Zen's zen-sidebar.css (MPL-2.0). */
+     * not as a bare column. */
     #sidebar-box {
       margin-block: var(--skein-zen-gap, 8px);
       border: none !important;
@@ -2156,9 +3027,9 @@ tab-group[skein-space-hidden] {
     }
 
     /* The bookmarks bar (Ctrl+Shift+B, layout toolbar.bookmarksBar) sits
-     * above the page, in the page's column, as in Zen's app-content toolbar;
-     * the sidebar keeps the window's full height. */
-    &:not([skein-compact]) {
+     * above the page, in the page's column; the sidebar keeps the window's
+     * full height. */
+    & {
       #PersonalToolbar:not([collapsed]) {
         position: fixed;
         top: calc(var(--skein-browser-y, 0px) + var(--skein-zen-gap, 8px));
@@ -2190,55 +3061,6 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* ---------------------------------------------------------------------
- * Sidebar footer: ⋯ (Home, notes, focus, shortcuts...) on the left, the
- * spaces in the middle, + on the right.
- * ------------------------------------------------------------------- */
-.skein-footer-tools {
-  align-items: center;
-  flex: none;
-}
-
-.skein-footer-more {
-  list-style-image: url("chrome://global/skin/icons/more.svg");
-  opacity: 0.6;
-
-  &:hover,
-  &[open] {
-    opacity: 1;
-  }
-
-  &[open] > .toolbarbutton-icon {
-    background-color: var(--toolbarbutton-active-background, color-mix(in srgb, currentColor 14%, transparent)) !important;
-  }
-
-  > .toolbarbutton-icon {
-    width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
-    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
-  }
-
-  > .toolbarbutton-text {
-    display: none;
-  }
-
-  /* A focus session is running. */
-  &[focus-running] {
-    opacity: 1;
-    position: relative;
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 5px;
-      inset-inline-end: 5px;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background-color: var(--skein-ui-accent);
-      box-shadow: 0 0 0 1.5px var(--skein-frame, Canvas);
-    }
-  }
-}
 
 #skein-more-menu,
 #skein-space-menu {
@@ -2264,75 +3086,6 @@ tab-group[skein-space-hidden] {
   }
 }
 
-/* ---------------------------------------------------------------------
- * Essentials and pins share Firefox's pinned area. Essentials are tiles
- * (every space has the same ones); pins are full-width rows under them,
- * one set per space, with a hairline before the ordinary tabs.
- * ------------------------------------------------------------------- */
-@media -moz-pref("skein.ui.zen") {
-  #tabbrowser-tabs[orient="vertical"][expanded] > #pinned-tabs-container {
-    /* Never a scrolling box: every Essential and pin is always in view, at
-     * any sidebar size. Firefox lets the splitter below drag it shorter
-     * than its rows (then it scrolls); Skein sizes it to its content. */
-    flex: none !important;
-    max-height: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-
-    &::part(scrollbox) {
-      overflow: visible !important;
-      max-height: none !important;
-    }
-
-    &::part(items-wrapper) {
-      flex: none !important;
-      overflow: visible !important;
-    }
-
-    .tabbrowser-tab[pinned]:not([skein-essential]) {
-      grid-column: 1 / -1;
-      --tab-min-height: 36px;
-
-      .tab-content {
-        justify-content: flex-start;
-        padding-inline: 10px 6px;
-      }
-
-      .tab-label-container {
-        display: flex;
-      }
-
-      .tab-close-button {
-        display: flex;
-        margin-inline-start: auto;
-        visibility: hidden;
-      }
-
-      &:hover .tab-close-button {
-        visibility: visible;
-      }
-
-      &:not([selected]) .tab-background {
-        background-color: transparent;
-      }
-
-      &:not([selected]):hover .tab-background {
-        background-color: color-mix(in srgb, currentColor 7%, transparent);
-      }
-    }
-
-    /* Unloaded kept tabs rest; they come back on click. */
-    .tabbrowser-tab[pinned]:is([pending], [discarded]):not([selected]) .tab-icon-image {
-      opacity: 0.55;
-    }
-  }
-
-  /* The pinned area can no longer be dragged taller than its content. */
-  #vertical-pinned-tabs-splitter {
-    pointer-events: none;
-  }
-}
 
 /* ---------------------------------------------------------------------
  * Space editor: a sheet over the page card.

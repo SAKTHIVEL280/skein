@@ -645,6 +645,9 @@ const SHELL_SET = new Set(SHELL_TOKENS.map(t => t.toLowerCase()));
  *   "broad"      rightmost compound has no id or class (could match anything)
  *   "normal"     everything else
  */
+/** Custom elements that exist once in the browser window and carry no id. */
+const UNIQUE_ELEMENTS = new Set(["sidebar-main"]);
+
 export function classifySelector(selector) {
   const tokens = selectorTokens(selector).map(t => t.toLowerCase());
   if (tokens.some(t => PROTECTED_SET.has(t) || PROTECTED_PREFIX_RE.test(t))) {
@@ -676,7 +679,10 @@ export function classifySelector(selector) {
   }
   const subject = subjectRaw.replace(/\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, "");
   // "#nav-bar > *" could be the address bar's own box: as strict as broad.
-  if (!/[#.][A-Za-z_]/.test(subject)) {
+  // A unique custom element of the window (sidebar-main has no id) counts as
+  // named.
+  const namedElement = UNIQUE_ELEMENTS.has(subject.trim().split(/[#.:]/)[0].toLowerCase());
+  if (!namedElement && !/[#.][A-Za-z_]/.test(subject)) {
     return "broad";
   }
   if (tokens.some(t => SHELL_SET.has(t))) {

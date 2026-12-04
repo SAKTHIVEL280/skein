@@ -1,0 +1,378 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * Sidebar pieces that only exist in some modes:
+ *  - the Essentials button (a 3x3 grid icon) that stands in for the
+ *    Essentials tiles where there is no room for them: the compact sidebar
+ *    and the horizontal layout's strip. It opens a panel of every Essential.
+ *  - the strip: with horizontal tabs, a narrow column at the side of the page
+ *    with the Essentials button and this space's pins, toggled from the
+ *    toolbar's sidebar button (skein.ui.horizontalStrip).
+ *  - the resize grip on a sidebar that shows on hover, which has no splitter
+ *    of its own because it floats over the page.
+ *
+ * Skein's own implementation; Essentials and pins are ordinary pinned tabs
+ * (SkeinSpaces), so everything here only reflects and selects them.
+ */
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
+});
+
+const NS = "http://www.w3.org/1999/xhtml";
+const TAB_DROP_TYPE = "application/x-moz-tabbrowser-tab";
+const PREF_STRIP = "skein.ui.horizontalStrip";
+const MIN_W = 180;
+const MAX_W = 520;
+
+function tabIcon(tab) {
+  return tab.getAttribute("image") || "chrome://global/skin/icons/defaultFavicon.svg";
+}
+
+export const SkeinSidebar = {
+  browserWindowDelayedStartup(win) {
+    if (!win.gBrowser || !win.toolbar.visible) {
+      return;
+    }
+    this._initEssentialsButton(win);
+    this._initDropZones(win);
+    this._initStrip(win);
+    this._initResizer(win);
+  },
+
+  /** Essentials of the window's active space, in order. */
+  _essentials(win) {
+    return win.gBrowser.tabs.filter(t => lazy.SkeinSpaces.isEssential(t) && !t.closing && !t.hasAttribute("skein-space-hidden"));
+  },
+
+  _pins(win) {
+    return win.gBrowser.tabs.filter(t => t.pinned && !lazy.SkeinSpaces.isEssential(t) && !t.closing && !t.hasAttribute("skein-space-hidden"));
+  },
+
+  _button(doc, cls, label) {
+    const b = doc.createElementNS(NS, "button");
+    b.className = cls;
+    b.type = "button";
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    return b;
+  },
+
+  /* ------------------------------------------------------- essentials menu */
+
+  _initEssentialsButton(win) {
+    const doc = win.document;
+    const container = doc.getElementById("sidebar-container");
+    if (!container || doc.getElementById("skein-essentials-button")) {
+      return;
+    }
+    const button = this._button(doc, "skein-essentials-button", "Essentials");
+    button.id = "skein-essentials-button";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", () => this.openEssentials(win, button));
+    const place = () => {
+      const below = container.querySelector(":scope > #skein-drop-zones") || container.querySelector(":scope > sidebar-main");
+      if (below && button.nextElementSibling !== below) {
+        below.before(button);
+      }
+    };
+    place();
+    const sync = () => {
+      place();
+      const n = this._essentials(win).length;
+      button.hidden = !n;
+      button.dataset.count = String(n);
+      button.title = n ? `Essentials (${n})` : "Essentials";
+    };
+    this._onTabsChanged(win, sync);
+    win.setTimeout(sync, 0);
+  },
+
+  /** A panel with every Essential of the active space as a tile. */
+  openEssentials(win, anchor) {
+    const doc = win.document;
+    let panel = doc.getElementById("skein-essentials-panel");
+    if (!panel) {
+      panel = doc.createXULElement("panel");
+      panel.id = "skein-essentials-panel";
+      panel.setAttribute("type", "arrow");
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-label", "Essentials");
+      panel.setAttribute("noautofocus", "true");
+      const grid = doc.createElementNS(NS, "div");
+      grid.className = "skein-ess-grid";
+      grid.setAttribute("role", "listbox");
+      panel.append(grid);
+      panel.addEventListener("popuphidden", () => anchor.removeAttribute("open"));
+      doc.getElementById("mainPopupSet").append(panel);
+    }
+    const grid = panel.querySelector(".skein-ess-grid");
+    const tiles = this._essentials(win).map(tab => {
+      const tile = this._button(doc, "skein-ess-tile", tab.label);
+      tile.setAttribute("role", "option");
+      tile.toggleAttribute("selected", tab.selected);
+      tile.toggleAttribute("pending", tab.hasAttribute("pending") || tab.hasAttribute("discarded"));
+      tile.setAttribute("aria-selected", tab.selected);
+      const icon = doc.createElementNS(NS, "img");
+      icon.className = "skein-ess-icon";
+      icon.alt = "";
+      icon.src = tabIcon(tab);
+      const label = doc.createElementNS(NS, "span");
+      label.className = "skein-ess-label";
+      label.textContent = tab.label;
+      tile.append(icon, label);
+      tile.addEventListener("click", () => {
+        win.gBrowser.selectedTab = tab;
+        panel.hidePopup();
+      });
+      tile.addEventListener("auxclick", e => {
+        if (e.button === 1) {
+          win.gBrowser.removeTab(tab, { isUserTriggered: true, triggeringEvent: e });
+          panel.hidePopup();
+        }
+      });
+      return tile;
+    });
+    if (!tiles.length) {
+      const empty = doc.createElementNS(NS, "p");
+      empty.className = "skein-ess-empty";
+      empty.textContent = "No Essentials in this space. Right-click a tab and choose Add to Essentials.";
+      tiles.push(empty);
+    }
+    grid.replaceChildren(...tiles);
+    anchor.setAttribute("open", "true");
+    const rtl = win.getComputedStyle(anchor).direction === "rtl";
+    const end = doc.documentElement.hasAttribute("skein-sidebar-end");
+    panel.openPopup(anchor, end !== rtl ? "start_before" : "end_before", 0, 0);
+  },
+
+  /* ------------------------------------------------------------ drop zones */
+
+  /** While a tab is dragged, two targets under the space header say where it
+   * can be kept: Essentials or Pins. */
+  _initDropZones(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const container = doc.getElementById("sidebar-container");
+    if (!container || doc.getElementById("skein-drop-zones")) {
+      return;
+    }
+    const zones = doc.createElementNS(NS, "div");
+    zones.id = "skein-drop-zones";
+    const make = (zone, label) => {
+      const z = doc.createElementNS(NS, "div");
+      z.className = "skein-drop-zone";
+      z.dataset.zone = zone;
+      z.textContent = label;
+      return z;
+    };
+    zones.append(make("essentials", "Add to Essentials"), make("pins", "Pin to this space"));
+    const place = () => {
+      const main = container.querySelector(":scope > sidebar-main");
+      if (main && zones.nextElementSibling !== main) {
+        main.before(zones);
+      }
+    };
+    place();
+    const dragged = e => {
+      const dt = e.dataTransfer;
+      if (!dt?.types.includes(TAB_DROP_TYPE)) {
+        return null;
+      }
+      const tab = dt.mozGetDataAt(TAB_DROP_TYPE, 0);
+      return tab && win.gBrowser.tabs.includes(tab) ? tab : null;
+    };
+    const tabs = win.gBrowser.tabContainer;
+    const end = () => {
+      root.removeAttribute("skein-dragging-tab");
+      tabs.style.removeProperty("--skein-drag-w");
+      for (const z of zones.children) {
+        z.removeAttribute("over");
+      }
+    };
+    tabs.addEventListener(
+      "dragstart",
+      e => {
+        const tab = e.target.closest?.(".tabbrowser-tab");
+        if (!tab || !root.hasAttribute("skein-sidebar-toolbar")) {
+          return;
+        }
+        place();
+        // An Essential keeps its tile width while it moves.
+        if (lazy.SkeinSpaces.isEssential(tab)) {
+          tabs.style.setProperty("--skein-drag-w", `${Math.round(tab.getBoundingClientRect().width)}px`);
+        }
+        win.setTimeout(() => {
+          root.setAttribute("skein-dragging-tab", lazy.SkeinSpaces.isEssential(tab) ? "essential" : tab.pinned ? "pin" : "tab");
+        }, 0);
+      },
+      true
+    );
+    tabs.addEventListener("dragend", end, true);
+    win.addEventListener("drop", () => win.setTimeout(end, 0), true);
+    for (const z of zones.children) {
+      z.addEventListener("dragover", e => {
+        if (!dragged(e)) {
+          return;
+        }
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        z.setAttribute("over", "");
+      });
+      z.addEventListener("dragleave", () => z.removeAttribute("over"));
+      z.addEventListener("drop", e => {
+        const tab = dragged(e);
+        end();
+        if (!tab) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (z.dataset.zone === "essentials") {
+          lazy.SkeinSpaces.setEssential(win, [tab], true);
+        } else {
+          lazy.SkeinSpaces.makePin(win, tab);
+        }
+      });
+    }
+  },
+
+  /* ----------------------------------------------------------------- strip */
+
+  _initStrip(win) {
+    const doc = win.document;
+    const tabbox = doc.getElementById("tabbrowser-tabbox");
+    if (!tabbox || doc.getElementById("skein-strip")) {
+      return;
+    }
+    const strip = doc.createElementNS(NS, "nav");
+    strip.id = "skein-strip";
+    strip.setAttribute("aria-label", "Essentials and pins");
+    const ess = this._button(doc, "skein-essentials-button", "Essentials");
+    ess.setAttribute("aria-haspopup", "dialog");
+    ess.addEventListener("click", () => this.openEssentials(win, ess));
+    const pins = doc.createElementNS(NS, "div");
+    pins.className = "skein-strip-pins";
+    strip.append(ess, pins);
+    tabbox.before(strip);
+    let queued = false;
+    const render = () => {
+      queued = false;
+      const essentials = this._essentials(win);
+      ess.hidden = !essentials.length;
+      ess.title = `Essentials (${essentials.length})`;
+      pins.replaceChildren(
+        ...this._pins(win).map(tab => {
+          const b = this._button(doc, "skein-strip-pin", tab.label);
+          b.toggleAttribute("selected", tab.selected);
+          b.toggleAttribute("pending", tab.hasAttribute("pending") || tab.hasAttribute("discarded"));
+          b.style.backgroundImage = `url("${tabIcon(tab).replace(/"/g, "%22")}")`;
+          b.addEventListener("click", () => (win.gBrowser.selectedTab = tab));
+          b.addEventListener("auxclick", e => e.button === 1 && win.gBrowser.removeTab(tab, { isUserTriggered: true, triggeringEvent: e }));
+          b.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            win.TabContextMenu.contextTab = tab;
+            doc.getElementById("tabContextMenu").openPopupAtScreen(e.screenX, e.screenY, true, e);
+          });
+          return b;
+        })
+      );
+      strip.toggleAttribute("empty", !essentials.length && !pins.children.length);
+    };
+    const queue = () => {
+      if (!queued && doc.documentElement.hasAttribute("skein-strip-open")) {
+        queued = true;
+        win.requestAnimationFrame(render);
+      }
+    };
+    this._onTabsChanged(win, queue);
+    const onPref = () => win.setTimeout(queue, 0);
+    Services.prefs.addObserver(PREF_STRIP, onPref);
+    win.addEventListener("unload", () => Services.prefs.removeObserver(PREF_STRIP, onPref), { once: true });
+    queue();
+  },
+
+  toggleStrip() {
+    Services.prefs.setBoolPref(PREF_STRIP, !Services.prefs.getBoolPref(PREF_STRIP, false));
+  },
+
+  _onTabsChanged(win, fn) {
+    const c = win.gBrowser.tabContainer;
+    for (const type of ["TabPinned", "TabUnpinned", "TabSelect", "TabMove", "TabClose", "TabOpen", "SSTabRestored"]) {
+      c.addEventListener(type, () => win.setTimeout(fn, 0));
+    }
+    c.addEventListener("TabAttrModified", e => {
+      const changed = e.detail?.changed || [];
+      if (e.target.pinned && changed.some(a => ["image", "label", "pending", "discarded", "skein-essential", "skein-space-hidden"].includes(a))) {
+        fn();
+      }
+    });
+    win.addEventListener("SkeinSpaceChanged", () => win.setTimeout(fn, 0));
+    win.addEventListener("SkeinPinsChanged", () => win.setTimeout(fn, 0));
+  },
+
+  /* --------------------------------------------------------------- resizer */
+
+  /** A sidebar that shows on hover floats over the page, so Firefox's
+   * splitter is not next to it: give it a grip on its own edge. */
+  _initResizer(win) {
+    const doc = win.document;
+    const root = doc.documentElement;
+    const container = doc.getElementById("sidebar-container");
+    if (!container || doc.getElementById("skein-sidebar-resizer")) {
+      return;
+    }
+    const grip = doc.createElementNS(NS, "div");
+    grip.id = "skein-sidebar-resizer";
+    grip.setAttribute("role", "separator");
+    grip.setAttribute("aria-orientation", "vertical");
+    grip.setAttribute("aria-label", "Resize the sidebar");
+    container.append(grip);
+    let drag = null;
+    grip.addEventListener("pointerdown", e => {
+      if (e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      const end = root.hasAttribute("skein-sidebar-end") !== (win.getComputedStyle(root).direction === "rtl");
+      drag = { x0: e.screenX, w0: container.getBoundingClientRect().width, sign: end ? -1 : 1, id: e.pointerId };
+      root.setAttribute("skein-resizing", "");
+      root.setAttribute("skein-sidebar-held", "");
+      grip.setAttribute("active", "");
+    });
+    grip.addEventListener("pointermove", e => {
+      if (!drag || e.pointerId !== drag.id) {
+        return;
+      }
+      const w = Math.round(Math.min(MAX_W, Math.max(MIN_W, drag.w0 + drag.sign * (e.screenX - drag.x0))));
+      container.style.width = `${w}px`;
+      drag.w = w;
+    });
+    const stop = e => {
+      if (!drag || e.pointerId !== drag.id) {
+        return;
+      }
+      const state = win.SidebarController?._state;
+      if (drag.w && state) {
+        state.expandedLauncherWidth = drag.w;
+      }
+      drag = null;
+      grip.removeAttribute("active");
+      root.removeAttribute("skein-resizing");
+      root.removeAttribute("skein-sidebar-held");
+    };
+    grip.addEventListener("pointerup", stop);
+    grip.addEventListener("lostpointercapture", stop);
+    grip.addEventListener("dblclick", () => {
+      container.style.width = "";
+      const state = win.SidebarController?._state;
+      if (state) {
+        state.expandedLauncherWidth = 0;
+      }
+    });
+  },
+};

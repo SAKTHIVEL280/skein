@@ -16,6 +16,7 @@ MOZ_SRC_FILES += [
     "SkeinIcons.sys.mjs",
     "SkeinNotes.sys.mjs",
     "SkeinPrivacy.sys.mjs",
+    "SkeinSidebar.sys.mjs",
     "SkeinSpaceEditor.sys.mjs",
     "SkeinSpaces.sys.mjs",
     "SkeinSurface.sys.mjs",

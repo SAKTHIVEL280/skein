@@ -100,7 +100,7 @@ pref("sidebar.verticalTabs", true);
 pref("sidebar.visibility", "always-show");
 pref("sidebar.revamp.round-content-area", true);
 pref("sidebar.main.tools", "history,bookmarks");
-// The extensions button appears only when an extension needs it (Zen).
+// The extensions button appears only when an extension needs it.
 pref("extensions.unifiedExtensions.button.always_visible", false);
 pref("skein.ui.zen", true);
 
@@ -115,7 +115,7 @@ pref("skein.focus.compact", false);
 pref("skein.focus.sidebarHidden", false);
 pref("skein.focus.floatingNewTab", true);
 pref("skein.ui.topBar", true);
-// Zen's single toolbar: the address field sits in the sidebar showing the
+// One toolbar: the address field sits in the sidebar showing the
 // site; it floats over the page when focused.
 pref("skein.ui.sidebarUrlbar", true);
 pref("skein.ui.urlDomainOnly", true);
@@ -154,4 +154,12 @@ pref("browser.settings-redesign.promo.dismissed", true);
 // Settings: no "Firefox Labs" pane.
 pref("browser.preferences.experimental.hidden", true);
 pref("skein.glance.altClick", true);
+// Windows paints a picture of Firefox's default horizontal window (tab strip,
+// toolbar) before the real window loads. Skein's window looks nothing like
+// it, so start with nothing instead of a stock-Firefox skeleton.
+pref("browser.startup.preXulSkeletonUI", false);
 pref("skein.agentSkills.install", true);
+
+// Downloads: the toolbar button stays visible (with its progress
+// indicator), not only while a download runs.
+pref("browser.download.autohideButton", false);

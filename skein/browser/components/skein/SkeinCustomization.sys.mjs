@@ -743,7 +743,7 @@ export const SkeinCustomization = {
       addressBar: P.getBoolPref("skein.ui.sidebarUrlbar", false) || !root.hasAttribute("skein-sidebar-toolbar") ? "always shown in the toolbar" : "floats over the page when used (Ctrl+L / Ctrl+T)",
       sidebar: {
         side: root.hasAttribute("skein-sidebar-end") ? "right" : "left",
-        mode: hidden ? "hidden (slides in from the edge)" : compact ? "compact (slides in from the edge)" : "always shown",
+        mode: hidden ? "show on hover (slides in from the edge)" : compact ? "compact (icon strip, always shown)" : "always shown",
         selector: root.hasAttribute("skein-sidebar-toolbar") ? "#sidebar-container" : "sidebar-main",
         ...box(sidebarEl),
       },
@@ -1225,7 +1225,7 @@ export const SkeinCustomization = {
       const a = visibleArea(bar);
       out.set("#skein-topbar", a && a.bottom > 10 && a.h > 10 ? "shown" : "hidden");
     }
-    if ((root.hasAttribute("skein-compact") || root.hasAttribute("skein-sidebar-hidden")) && !root.hasAttribute("skein-edge-reveal") && !root.hasAttribute("skein-sidebar-held")) {
+    if (root.hasAttribute("skein-sidebar-hidden") && !root.hasAttribute("skein-edge-reveal") && !root.hasAttribute("skein-sidebar-held")) {
       const selector = root.hasAttribute("skein-sidebar-toolbar") ? "#sidebar-container" : "sidebar-main";
       const el = doc.querySelector(selector);
       if (el && !engaged(el)) {

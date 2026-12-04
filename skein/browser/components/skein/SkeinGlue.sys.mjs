@@ -14,10 +14,18 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SkeinFocus: "moz-src:///browser/components/skein/SkeinFocus.sys.mjs",
   SkeinNotes: "moz-src:///browser/components/skein/SkeinNotes.sys.mjs",
   SkeinPrivacy: "moz-src:///browser/components/skein/SkeinPrivacy.sys.mjs",
+  SkeinSidebar: "moz-src:///browser/components/skein/SkeinSidebar.sys.mjs",
   SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
 });
 
 const BUILTIN_SHEET = "chrome://browser/content/skein/skein-browser.css";
+
+function loadBuiltinSheet(win) {
+  if (!win._skeinBuiltinSheet) {
+    win._skeinBuiltinSheet = true;
+    win.windowUtils.loadSheetUsingURIString(BUILTIN_SHEET, win.windowUtils.AUTHOR_SHEET);
+  }
+}
 
 function guard(label, fn) {
   try {
@@ -55,10 +63,18 @@ export const SkeinGlue = {
     guard("notes init", () => lazy.SkeinNotes.ready().catch(e => console.error("Skein: notes", e)));
   },
 
+  /** Before the window first paints: Skein's look and layout attributes are
+   * in place, so no stock Firefox frame flashes while the window opens. */
+  browserWindowLoad(win) {
+    guard("built-in sheet", () => loadBuiltinSheet(win));
+    guard("early layout", () => lazy.SkeinFocus.browserWindowLoad(win));
+  },
+
   browserWindowDelayedStartup(win) {
-    guard("built-in sheet", () => win.windowUtils.loadSheetUsingURIString(BUILTIN_SHEET, win.windowUtils.AUTHOR_SHEET));
+    guard("built-in sheet", () => loadBuiltinSheet(win));
     guard("focus window init", () => lazy.SkeinFocus.browserWindowDelayedStartup(win));
     guard("spaces window init", () => lazy.SkeinSpaces.browserWindowDelayedStartup(win));
+    guard("sidebar window init", () => lazy.SkeinSidebar.browserWindowDelayedStartup(win));
     guard("privacy window init", () => lazy.SkeinPrivacy.browserWindowDelayedStartup(win));
     guard("customization window init", () => lazy.SkeinCustomization.browserWindowDelayedStartup(win));
   },

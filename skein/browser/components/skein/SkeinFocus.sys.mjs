@@ -3,21 +3,19 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Focus features modelled on Zen Browser:
- *  - compact mode: sidebar and toolbar hide and slide back in at the edges
+ * Window chrome and focus features:
+ *  - sidebar modes: always shown, compact (a narrow icon strip, Ctrl+Alt+C)
+ *    and show-on-hover (hidden, slides in at the window edge, Ctrl+Alt+B)
  *  - floating new-tab bar: Ctrl+T and the new-tab button float the real
  *    address bar over the page; what you pick opens in a new tab
  *  - sidebar toolbar: with vertical tabs the navigation toolbar lives at the
- *    top of the sidebar and the top of the window only holds bookmarks
- *    (skein.ui.topSearchBar restores the classic top bar)
- *  - empty state: closing the last tab shows a blank home page instead of a
- *    stray "New Tab" entry in the sidebar
- *  - Glance: open a link in a floating card from the link context menu;
- *    "Open as tab" keeps it, Esc or Close returns to the page
+ *    top of the sidebar (skein.ui.topSearchBar restores the classic top bar)
+ *  - empty state: closing the last tab shows the space's Home page instead
+ *    of a stray "New Tab" entry in the sidebar
+ *  - Glance: open a link in a floating card from the link context menu
  *  - notes, tasks and focus per space in a panel docked beside the page
- *  - shortcuts (Ctrl+Alt+C compact, Ctrl+Alt+B sidebar, Ctrl+Alt+V split,
- *    Ctrl+Alt+N notes); Ctrl+Tab switching in recently-used order is a
- *    default pref (firefox-branding.js)
+ *  - shortcuts (Ctrl+Alt+C compact, Ctrl+Alt+B show on hover, Ctrl+Alt+V
+ *    split, Ctrl+Alt+N notes)
  */
 
 const lazy = {};
@@ -32,6 +30,7 @@ const PREF_COMPACT = "skein.focus.compact";
 const PREF_FLOATING = "skein.focus.floatingNewTab";
 const PREF_HIDE_SIDEBAR = "skein.focus.sidebarHidden";
 
+const PREF_STRIP = "skein.ui.horizontalStrip";
 const PREF_TOP_BAR = "skein.ui.topSearchBar";
 const PREF_VERTICAL = "sidebar.verticalTabs";
 const PREF_SIDEBAR_TOOLS = "skein.ui.sidebarTools";
@@ -47,8 +46,37 @@ const NEW_TAB_COMMANDS = new Set(["cmd_newNavigatorTab", "cmd_newNavigatorTabNoE
 
 function syncRootAttrs(win) {
   const root = win.document.documentElement;
+  const vertical = Services.prefs.getBoolPref(PREF_VERTICAL, false);
   root.toggleAttribute("skein-compact", Services.prefs.getBoolPref(PREF_COMPACT, false));
-  root.toggleAttribute("skein-sidebar-hidden", Services.prefs.getBoolPref(PREF_HIDE_SIDEBAR, false));
+  root.toggleAttribute("skein-sidebar-hidden", vertical && Services.prefs.getBoolPref(PREF_HIDE_SIDEBAR, false));
+  root.toggleAttribute("skein-vertical", vertical);
+  root.toggleAttribute("skein-strip-open", !vertical && Services.prefs.getBoolPref(PREF_STRIP, false));
+}
+
+/** Whether the navigation toolbar belongs at the top of the sidebar. */
+function wantsSidebarToolbar() {
+  return (
+    Services.prefs.getBoolPref(PREF_VERTICAL, false) &&
+    !Services.prefs.getBoolPref(PREF_TOP_BAR, false) &&
+    Services.prefs.getBoolPref("skein.ui.zen", true)
+  );
+}
+
+/**
+ * "Compact mode" used to mean a sidebar that hides and slides in at the edge.
+ * That is now "show sidebar on hover"; compact is the narrow icon strip. Move
+ * an old setting across once so nobody's sidebar changes shape on update.
+ */
+function migrateSidebarModes() {
+  const prefs = Services.prefs;
+  if (prefs.getBoolPref("skein.focus.modesMigrated", false)) {
+    return;
+  }
+  prefs.setBoolPref("skein.focus.modesMigrated", true);
+  if (prefs.prefHasUserValue(PREF_COMPACT) && prefs.getBoolPref(PREF_COMPACT, false)) {
+    prefs.setBoolPref(PREF_COMPACT, false);
+    prefs.setBoolPref(PREF_HIDE_SIDEBAR, true);
+  }
 }
 
 function togglePref(name) {
@@ -58,6 +86,28 @@ function togglePref(name) {
 export const SkeinFocus = {
   _observing: false,
 
+  /** Before first paint (SkeinGlue.browserWindowLoad). */
+  browserWindowLoad(win) {
+    migrateSidebarModes();
+    syncRootAttrs(win);
+    const root = win.document.documentElement;
+    root.toggleAttribute("skein-sidebar-end", !Services.prefs.getBoolPref("sidebar.position_start", true));
+    root.toggleAttribute("skein-topbar-pinned", Services.prefs.getBoolPref("skein.ui.topBarPinned", false));
+    const hideTools = Services.prefs.getBoolPref("skein.ui.zen", true) && !Services.prefs.getBoolPref(PREF_SIDEBAR_TOOLS, false);
+    root.toggleAttribute("skein-hide-tools", hideTools);
+    if (win.toolbar.visible) {
+      this._recordNavbarHome(win);
+      this._layout(win);
+    }
+  },
+
+  _recordNavbarHome(win) {
+    if (!win._skeinNavbarHome) {
+      const navbar = win.document.getElementById("nav-bar");
+      win._skeinNavbarHome = { parent: navbar.parentNode, next: navbar.nextElementSibling };
+    }
+  },
+
   browserWindowDelayedStartup(win) {
     if (!this._observing) {
       this._observing = true;
@@ -66,8 +116,14 @@ export const SkeinFocus = {
           syncRootAttrs(w);
         }
       };
-      Services.prefs.addObserver(PREF_COMPACT, refresh);
-      Services.prefs.addObserver(PREF_HIDE_SIDEBAR, refresh);
+      for (const pref of [PREF_COMPACT, PREF_HIDE_SIDEBAR, PREF_STRIP, PREF_VERTICAL]) {
+        Services.prefs.addObserver(pref, refresh);
+      }
+      Services.prefs.addObserver(PREF_COMPACT, () => {
+        for (const w of Services.wm.getEnumerator("navigator:browser")) {
+          this._syncLauncher(w);
+        }
+      });
       const relayout = () => {
         for (const w of Services.wm.getEnumerator("navigator:browser")) {
           this._layout(w);
@@ -76,6 +132,7 @@ export const SkeinFocus = {
       Services.prefs.addObserver(PREF_TOP_BAR, relayout);
       Services.prefs.addObserver(PREF_VERTICAL, () => Services.tm.dispatchToMainThread(relayout));
     }
+    migrateSidebarModes();
     this._adoptExpandOnHover();
     syncRootAttrs(win);
     this._initGlance(win);
@@ -106,20 +163,52 @@ export const SkeinFocus = {
     }
     win.addEventListener("command", e => this._onCommand(win, e), true);
     win.addEventListener("keydown", e => this._onKey(win, e), true);
-    // A sidebar collapsed to icons (an earlier narrow drag, saved in the
-    // session) does not fit the Zen layout: expand it again.
-    win.setTimeout(() => {
-      const state = win.SidebarController?._state;
-      if (Services.prefs.getBoolPref("skein.ui.zen", true) && Services.prefs.getBoolPref(PREF_VERTICAL, false) && state && !state.launcherExpanded) {
-        state.launcherExpanded = true;
+    // The icon strip is Firefox's collapsed launcher; whether it is collapsed
+    // follows the compact setting, not whatever the session saved.
+    win.setTimeout(() => this._syncLauncher(win), 0);
+    this._placeDownloads(win);
+  },
+
+  _syncLauncher(win) {
+    const state = win.SidebarController?._state;
+    if (!state || !Services.prefs.getBoolPref("skein.ui.zen", true) || !Services.prefs.getBoolPref(PREF_VERTICAL, false)) {
+      return;
+    }
+    const expanded = !Services.prefs.getBoolPref(PREF_COMPACT, false);
+    if (state.launcherExpanded !== expanded) {
+      state.launcherExpanded = expanded;
+    }
+    win.document.getElementById("sidebar-container")?.toggleAttribute("skein-collapsed", !expanded);
+    win._skeinAlignHeader?.();
+  },
+
+  /**
+   * Firefox ESR places no downloads button anywhere in this layout, so a
+   * download had nowhere to show. Put one in the toolbar once (after reload);
+   * it appears while something downloads and for the rest of the session.
+   */
+  _placeDownloads(win) {
+    if (Services.prefs.getBoolPref("skein.focus.downloadsPlaced", false)) {
+      return;
+    }
+    const CUI = win.CustomizableUI;
+    try {
+      if (!CUI.getPlacementOfWidget("downloads-button")) {
+        const reload = CUI.getPlacementOfWidget("stop-reload-button");
+        const at = reload?.area === CUI.AREA_NAVBAR ? reload.position + 1 : undefined;
+        CUI.addWidgetToArea("downloads-button", CUI.AREA_NAVBAR, at);
       }
-    }, 0);
+      Services.prefs.setBoolPref("skein.focus.downloadsPlaced", true);
+    } catch (e) {
+      console.error("Skein: placing the downloads button failed", e);
+    }
   },
 
   /**
    * Firefox's own "expand on hover" collapses the sidebar to icons and fights
    * Skein's hover reveal; in the Zen layout it is switched back to a normal
-   * sidebar. Compact mode (Ctrl+Alt+C) is the hide-until-hover option.
+   * sidebar. Skein's own modes are the compact sidebar (Ctrl+Alt+C, icons)
+   * and show on hover (Ctrl+Alt+B).
    */
   _adoptExpandOnHover() {
     const convert = () => {
@@ -227,8 +316,7 @@ export const SkeinFocus = {
   },
 
   _initLayout(win) {
-    const navbar = win.document.getElementById("nav-bar");
-    win._skeinNavbarHome = { parent: navbar.parentNode, next: navbar.nextElementSibling };
+    this._recordNavbarHome(win);
     win.addEventListener("beforecustomization", () => this._layout(win, true));
     win.addEventListener("aftercustomization", () => this._layout(win));
     this._layout(win);
@@ -346,7 +434,7 @@ export const SkeinFocus = {
     win.addEventListener("transitionend", e => e.target === card && update());
     // The card can move without changing size (sidebar to the other side,
     // compact mode), which no ResizeObserver reports.
-    const sidebar = doc.getElementById("sidebar-main");
+    const sidebar = doc.querySelector("sidebar-main");
     if (sidebar) {
       new win.ResizeObserver(update).observe(sidebar);
     }
@@ -369,17 +457,14 @@ export const SkeinFocus = {
     if (!navbar || !container || !home) {
       return;
     }
-    const inSidebar =
-      !forceTop &&
-      Services.prefs.getBoolPref(PREF_VERTICAL, false) &&
-      !Services.prefs.getBoolPref(PREF_TOP_BAR, false) &&
-      Services.prefs.getBoolPref("skein.ui.zen", true);
+    const inSidebar = !forceTop && wantsSidebarToolbar();
     if (inSidebar && navbar.parentNode !== container) {
       container.prepend(navbar);
     } else if (!inSidebar && navbar.parentNode !== home.parent) {
       home.parent.insertBefore(navbar, home.next);
     }
     doc.documentElement.toggleAttribute("skein-sidebar-toolbar", inSidebar);
+    this._placeFooter(win, inSidebar);
     if (!win._skeinWidthObserver) {
       // The width lives on the sidebar element itself (only it uses it), so a
       // resize restyles the sidebar, not the whole chrome; one write a frame.
@@ -410,6 +495,67 @@ export const SkeinFocus = {
     }
     win._skeinWidthObserver.disconnect();
     win._skeinWidthObserver.observe(inSidebar ? container : doc.querySelector("sidebar-main") || container);
+  },
+
+  /**
+   * The spaces footer (the ⋯ menu, the space switcher, +) is a toolbar widget
+   * so it can live in the toolbar with horizontal tabs. With vertical tabs it
+   * sits in its own row at the bottom of the sidebar, in the normal flow: an
+   * absolutely positioned footer jumped to the top whenever a skill made the
+   * toolbar a containing block (a blur or a transform on #nav-bar).
+   */
+  _placeFooter(win, inSidebar) {
+    const doc = win.document;
+    const widget = doc.getElementById("skein-spaces-widget");
+    const container = doc.getElementById("sidebar-container");
+    if (!widget || !container) {
+      return;
+    }
+    let footer = doc.getElementById("skein-sidebar-footer");
+    if (inSidebar) {
+      if (!footer) {
+        footer = doc.createXULElement("toolbar");
+        footer.id = "skein-sidebar-footer";
+        footer.className = "browser-toolbar";
+        footer.setAttribute("mode", "icons");
+        footer.setAttribute("aria-label", "Spaces");
+      }
+      if (footer.parentNode !== container || footer.nextElementSibling) {
+        container.append(footer);
+      }
+      if (widget.parentNode !== footer) {
+        footer.append(widget);
+      }
+    } else if (widget.parentNode === footer) {
+      const target = doc.getElementById("nav-bar-customization-target");
+      const CUI = win.CustomizableUI;
+      const placement = CUI.getPlacementOfWidget("skein-spaces-widget");
+      let next = null;
+      if (placement?.area === CUI.AREA_NAVBAR) {
+        const ids = CUI.getWidgetIdsInArea(CUI.AREA_NAVBAR);
+        for (const id of ids.slice(placement.position + 1)) {
+          const node = doc.getElementById(id);
+          if (node?.parentNode === target) {
+            next = node;
+            break;
+          }
+        }
+      }
+      target.insertBefore(widget, next);
+    }
+    if (footer) {
+      footer.hidden = !inSidebar;
+    }
+    // CustomizableUI puts its widgets back in their toolbar when it rebuilds
+    // one; follow it back to the footer.
+    if (!win._skeinFooterGuard) {
+      win._skeinFooterGuard = new win.MutationObserver(() => {
+        if (doc.documentElement.hasAttribute("skein-sidebar-toolbar") && !doc.documentElement.hasAttribute("customizing") && widget.parentNode?.id !== "skein-sidebar-footer") {
+          this._placeFooter(win, true);
+        }
+      });
+      win._skeinFooterGuard.observe(doc.getElementById("nav-bar-customization-target"), { childList: true });
+    }
   },
 
   /**
@@ -599,7 +745,7 @@ export const SkeinFocus = {
   },
 
   /**
-   * Media controls at the bottom of the sidebar, like Zen's: when a tab you
+   * Media controls at the bottom of the sidebar: when a tab you
    * are not looking at plays audio or video, a small card shows what is
    * playing with previous / play-pause / next / mute. Click the title to go
    * to the tab. skein.ui.mediaControls turns it off.
@@ -751,7 +897,7 @@ export const SkeinFocus = {
   },
 
   /**
-   * Top bar, like Zen's: hidden until the pointer reaches the top edge of the
+   * Top bar: hidden until the pointer reaches the top edge of the
    * window. It is a drag handle for the window and holds the window buttons,
    * which tiling desktops (Hyprland) and the sidebar layout otherwise lack.
    */
@@ -1031,7 +1177,7 @@ export const SkeinFocus = {
     if (e.target?.id === "sidebar-button" && Services.prefs.getBoolPref("skein.ui.zen", true)) {
       e.stopImmediatePropagation();
       e.preventDefault();
-      togglePref(PREF_HIDE_SIDEBAR);
+      togglePref(Services.prefs.getBoolPref(PREF_VERTICAL, false) ? PREF_HIDE_SIDEBAR : PREF_STRIP);
       return;
     }
     if (!NEW_TAB_COMMANDS.has(e.target?.id) || !Services.prefs.getBoolPref(PREF_FLOATING, true)) {
@@ -1113,12 +1259,12 @@ export const SkeinFocus = {
    * whatever the user's skills bind. Built fresh each time it opens.
    */
   /**
-   * The address field in the sidebar, like Zen's single toolbar: at rest it
-   * shows only the site (https pages), with a copy button on hover; focusing
-   * it (click, Ctrl+L) floats it over the page with the whole address.
-   * Adapted from Zen Browser (MPL-2.0): src/zen/urlbar/ZenUrlbarController.mjs
-   * (trimURL) and ZenSiteDataPanel.sys.mjs (copy URL button). Firefox keeps
-   * the full address in untrimmedValue, so copying and editing are unchanged.
+   * The address field in the sidebar. At rest, for a secure page, it reads as
+   * the site alone ("example.com"), the way the padlock beside it already
+   * vouches for; focused (click, Ctrl+L) it floats over the page with the
+   * whole address. Only the text shown changes: Firefox keeps the real
+   * address (untrimmedValue) for copying, editing and the identity panel. A
+   * copy button shows on hover. Skein's own implementation.
    */
   _initSidebarUrlbar(win) {
     const doc = win.document;
@@ -1127,22 +1273,30 @@ export const SkeinFocus = {
       return;
     }
     const root = doc.documentElement;
-    const domainOnly = () =>
+    const siteOnly = () =>
       root.hasAttribute("skein-sidebar-toolbar") &&
       Services.prefs.getBoolPref(PREF_SIDEBAR_URLBAR, true) &&
       Services.prefs.getBoolPref(PREF_DOMAIN_ONLY, true);
-    const trim = urlbar._trimValue;
-    urlbar._trimValue = function (val) {
-      const trimmed = trim.call(this, val);
-      if (this.focused || this.hasAttribute("breakout-extend") || !val.startsWith("https://") || !domainOnly()) {
-        return trimmed;
-      }
+    // "https://www.example.com:8443/a?b" -> "example.com:8443". Anything that
+    // is not a plain secure web address keeps Firefox's own form.
+    const siteOf = spec => {
+      let uri;
       try {
-        const host = Services.io.newURI(val).displayHostPort;
-        return host.startsWith("www.") ? host.slice(4) : host || trimmed;
+        uri = Services.io.newURI(spec);
       } catch (e) {
-        return trimmed;
+        return "";
       }
+      if (uri.scheme !== "https" || !uri.host) {
+        return "";
+      }
+      const site = uri.displayHostPort;
+      return /^www\.[^.]+\./.test(site) ? site.slice(4) : site;
+    };
+    const firefoxTrim = urlbar._trimValue;
+    urlbar._trimValue = function (val) {
+      const shown = firefoxTrim.call(this, val);
+      const resting = !this.focused && !this.hasAttribute("breakout-extend");
+      return (resting && siteOnly() && siteOf(val)) || shown;
     };
     // Re-show the address in the form that fits: whole while editing, the
     // site at rest. Only for an untouched page address, never typed text.
@@ -1286,8 +1440,8 @@ export const SkeinFocus = {
         [
           "Skein",
           [
-            ["Compact mode", ["accel", "alt", "C"]],
-            ["Hide the sidebar", ["accel", "alt", "B"]],
+            ["Compact sidebar (icons only)", ["accel", "alt", "C"]],
+            ["Show sidebar on hover", ["accel", "alt", "B"]],
             ["Split view", ["accel", "alt", "V"]],
             notes && ["Notes and tasks", ["accel", "alt", "N"]],
             glance && ["Preview a link (Glance)", ["alt", "Click"]],
@@ -1488,7 +1642,8 @@ export const SkeinFocus = {
       { id: "notes", label: "Notes and tasks", keys: "Ctrl+Alt+N", icon: ICON + "notebook-pen.svg", run: () => win.SkeinNotesPanel?.toggle(true), when: () => Services.prefs.getBoolPref(PREF_NOTES, true) },
       { id: "split", label: "Split view", keys: "Ctrl+Alt+V", icon: ICON + "columns-2.svg", run: () => this.toggleSplit(win), when: () => typeof win.gBrowser.addTabSplitView === "function" },
       { id: "space", label: "New space", icon: ICON + "layers.svg", run: () => spaces().promptNewSpace(win) },
-      { id: "compact", label: "Compact mode", keys: "Ctrl+Alt+C", icon: ICON + "panel-left-close.svg", run: () => togglePref(PREF_COMPACT) },
+      { id: "compact", label: "Compact sidebar", keys: "Ctrl+Alt+C", icon: ICON + "panel-left-close.svg", run: () => togglePref(PREF_COMPACT), when: () => Services.prefs.getBoolPref(PREF_VERTICAL, false) },
+      { id: "hover", label: "Show sidebar on hover", keys: "Ctrl+Alt+B", icon: ICON + "panel-left-close.svg", run: () => togglePref(PREF_HIDE_SIDEBAR), when: () => Services.prefs.getBoolPref(PREF_VERTICAL, false) },
       { id: "private", label: "Private window", keys: "Ctrl+Shift+P", icon: ICON + "fingerprint.svg", run: () => this.togglePrivate(win) },
       { id: "keys", label: "All shortcuts", keys: "Ctrl+Alt+K", icon: "chrome://browser/content/skein/keyboard.svg", run: () => win.SkeinShortcuts?.toggle(true) },
     ];

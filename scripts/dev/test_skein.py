@@ -389,7 +389,9 @@ def main():
           const empty = SP.createSpace("Empty");
           SP.switchTo(window, empty.id);
           const sel = gBrowser.selectedTab;
-          const out = { placeholder: sel.hasAttribute("skein-empty") && getComputedStyle(sel).display === "none",
+          // Bug report 2, 6.2: on screen, the empty page is an empty row in the
+          // sidebar (no title), which opens the new-tab bar.
+          const out = { placeholder: sel.hasAttribute("skein-empty") && getComputedStyle(sel).display !== "none" && getComputedStyle(sel.querySelector(".tab-label")).opacity === "0",
                         urlbarClosed: !gURLBar.hasAttribute("breakout-extend") };
           const t = gBrowser.addTab("about:blank", { triggeringPrincipal: P });
           gBrowser.selectedTab = t;
@@ -660,10 +662,10 @@ def main():
         enable(*before)
         status(b, "ok")
 
-        # ------------------------------------ compact: menus keep the sidebar
+        # ------------------------- show on hover: menus keep the sidebar out
         h = b.chrome("""
           return new Promise(resolve => {
-            Services.prefs.setBoolPref("skein.focus.compact", true);
+            Services.prefs.setBoolPref("skein.focus.sidebarHidden", true);
             setTimeout(() => {
               const header = document.getElementById("skein-space-header");
               header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
@@ -692,14 +694,14 @@ def main():
                   Services.prefs.setStringPref("skein.ui.motion", "off");
                   out.motionOff = document.documentElement.hasAttribute("skein-motion-off") && document.documentElement.style.getPropertyValue("--skein-motion") === "0";
                   Services.prefs.clearUserPref("skein.ui.motion");
-                  Services.prefs.setBoolPref("skein.focus.compact", false);
+                  Services.prefs.setBoolPref("skein.focus.sidebarHidden", false);
                   resolve(out);
                 }, 300);
               }, 500);
             }, 600);
           });
         """)
-        check("compact: a menu opened from the sidebar keeps it out until the menu closes", h["popup"] and h["held"] and h["released"], str(h))
+        check("show on hover: a menu opened from the sidebar keeps it out until the menu closes", h["popup"] and h["held"] and h["released"], str(h))
         check("top bar runs from the page card to the window's right edge, window buttons at the far right, under the sidebar", h["barOnCard"] and h["buttonsAtEdge"] and h["barUnderSidebar"] and h["barBeforeToolbox"], str(h))
         check("motion: skein.ui.motion = off turns every Skein animation off", h["motionOff"], str(h))
 
@@ -1045,7 +1047,7 @@ def main():
         check("spaces survive quit and session restore", r["active"] == "Work" and r["tabs"] == want, str(r))
 
 
-    # Zen-style focus features (SkeinFocus.sys.mjs)
+    # Focus features (SkeinFocus.sys.mjs)
     prof2 = os.path.join(TMP, "profile-focus")
     with Browser(BINARY, prof2, headless=not HEADED, env=env) as b:
         time.sleep(4)
@@ -1078,11 +1080,22 @@ def main():
         check("focus: sidebar toolbar shows sidebar, back, forward, reload in that order", r[0] >= 0 and r == sorted(r) and len(set(r)) == 4, str(r))
         r = b.chrome("return [...document.getElementById('widget-overflow-list').children].map(c => c.id)")
         check("focus: nothing (Spaces included) is pushed into the >> overflow menu", "skein-spaces-widget" not in r, str(r))
-        b.chrome("Services.prefs.setBoolPref('skein.focus.compact', true)")
+        b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', true)")
         time.sleep(1.2)
         r = b.chrome("let e = document.getElementById('sidebar-container'), c = e.getBoundingClientRect(), u = gURLBar.getBoundingClientRect(); return [Math.round(e.hasAttribute('sidebar-positionend') ? c.left : c.right), u.right <= 8 || u.left >= innerWidth - 8 ? '0' : 'on screen']")
+        b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', false)")
+        check("focus: show on hover slides the whole sidebar, address field included, off screen", (r[0] <= 8 or r[0] >= 1272) and r[1] == "0", str(r))
+        # Bug report 2, 12.7: compact is an icon strip that stays on screen.
+        b.chrome("Services.prefs.setBoolPref('skein.focus.compact', true)")
+        time.sleep(1.2)
+        r = b.chrome("""
+          const c = document.getElementById('sidebar-container').getBoundingClientRect();
+          const tab = gBrowser.selectedTab.querySelector('.tab-icon-stack').getBoundingClientRect();
+          const header = document.querySelector('#skein-space-header .skein-space-header-dot').getBoundingClientRect();
+          const label = getComputedStyle(gBrowser.selectedTab.querySelector('.tab-label-container')).display;
+          return [Math.round(c.width), Math.round(c.left), Math.abs((tab.left + tab.right) / 2 - (c.left + c.right) / 2) <= 1.5, Math.abs((header.left + header.right) / 2 - (c.left + c.right) / 2) <= 1.5, label];""")
         b.chrome("Services.prefs.setBoolPref('skein.focus.compact', false)")
-        check("focus: compact mode slides the whole sidebar, toolbar included, off screen", (r[0] <= 8 or r[0] >= 1272) and r[1] == "0", str(r))
+        check("compact: a 52px icon strip on screen, tab and header icons centred, no labels", r[0] == 52 and r[1] >= 0 and r[2] and r[3] and r[4] == "none", str(r))
         b.chrome("Services.prefs.setStringPref('sidebar.visibility', 'expand-on-hover')")
         time.sleep(1)
         r = b.chrome("return [Services.prefs.getStringPref('sidebar.visibility'), Services.prefs.getBoolPref('skein.focus.sidebarHidden')]")
@@ -1095,7 +1108,7 @@ def main():
         r2 = b.chrome("return Services.prefs.getBoolPref('skein.focus.sidebarHidden')")
         check("sidebar: a hidden sidebar leaves a grip, and the top bar button brings it back", r[0] != "none" and r[1] and r2 is False, f"{r} {r2}")
         r = b.chrome("const t = gBrowser.selectedTab; return getComputedStyle(t.querySelector('.tab-close-button')).visibility")
-        check("tabs: close button is hidden until hover (Zen)", r == "hidden", r)
+        check("tabs: close button is hidden until hover", r == "hidden", r)
         r = b.chrome("const bar = document.getElementById('skein-topbar'); return [!!bar, Math.round(bar.getBoundingClientRect().bottom) <= 6, bar.querySelectorAll('button').length]")
         check("top bar: present, tucked away until hover, with sidebar and window buttons", r == [True, True, 4], str(r))
         b.chrome("const {SkeinFocus} = ChromeUtils.importESModule('moz-src:///browser/components/skein/SkeinFocus.sys.mjs'); gBrowser.addTrustedTab('about:robots'); SkeinFocus.toggleSplit(window)")
@@ -1113,10 +1126,12 @@ def main():
           const pin = gBrowser.addTab('about:robots', {triggeringPrincipal: P}); gBrowser.pinTab(pin);
           const other = SkeinSpaces.createSpace('Second');
           SkeinSpaces.switchTo(window, other.id);
-          const essInOther = getComputedStyle(ess).display !== 'none';
+          // Bug report 2, 3.4: a new space starts without anyone's Essentials.
+          const essInOther = getComputedStyle(ess).display === 'none';
           const pinHiddenInOther = getComputedStyle(pin).display === 'none';
+          // Selecting an Essential of another space brings its space.
           gBrowser.selectedTab = ess;
-          const essDidNotSwitch = SkeinSpaces.activeSpace(window).id === other.id;
+          const essDidNotSwitch = SkeinSpaces.activeSpace(window).id === home;
           SkeinSpaces.switchTo(window, home);
           const pinShownAtHome = getComputedStyle(pin).display !== 'none';
           // Closing a kept tab unloads it; it stays.
@@ -1127,7 +1142,7 @@ def main():
           gBrowser.unpinTab(pin); gBrowser.removeTab(pin);
           SkeinSpaces.setEssential(window, [ess], false); gBrowser.removeTab(ess);
           return [essInOther, essDidNotSwitch, pinHiddenInOther, pinShownAtHome, pinKept];""")
-        check("spaces: Essentials are shared by every space and never switch space; pins belong to their space; closing a pin keeps it", r == [True, True, True, True, True], str(r))
+        check("spaces: Essentials and pins belong to their space (a new space has none); selecting one brings its space; closing a pin keeps it", r == [True, True, True, True, True], str(r))
         b.chrome("Services.prefs.setBoolPref('skein.ui.topSearchBar', true)")
         time.sleep(0.5)
         r = b.chrome("return document.getElementById('nav-bar').parentNode.id")
@@ -1240,7 +1255,7 @@ def main():
           const copy = document.getElementById("skein-copy-url-button");
           const u = gURLBar.getBoundingClientRect(), side = document.getElementById("sidebar-container").getBoundingClientRect();
           return { rest, editing, copy: !!copy, inSidebar: u.left >= side.left && u.right <= side.right && u.height >= 30 };""")
-        check("sidebar: the address field sits in the sidebar showing only the site, the whole address while editing (Zen)", r["rest"] == "example.com" and r["editing"].startswith("www.example.com/some/path") and r["copy"] and r["inSidebar"], str(r))
+        check("sidebar: the address field sits in the sidebar showing only the site, the whole address while editing", r["rest"] == "example.com" and r["editing"].startswith("www.example.com/some/path") and r["copy"] and r["inSidebar"], str(r))
         r = b.chrome("""
           return { menubar: getComputedStyle(document.getElementById("toolbar-menubar")).display,
             altKey: Services.prefs.getBoolPref("ui.key.menuAccessKeyFocuses"),

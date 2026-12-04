@@ -128,8 +128,9 @@ Skein's own interface switches, all settable from a skill:
 | `skein.home.scope` | `"space"` / `"browser"` | `"space"` | `space`: each space has its own Home (tasks, note, widget layout); `browser`: one Home shared by every space |
 | `skein.home.grid` | true / false | false | Snap Home widgets to a 12-column grid while moving or resizing them |
 | `skein.home.clock` widget | | | The clock is a widget like the others: it can be moved, resized and switched off |
-| `skein.focus.compact` | true / false | false | Compact mode: sidebar slides away, returns at the left edge |
-| `skein.focus.sidebarHidden` | true / false | false | Hide only the sidebar; it glides back when the pointer reaches its edge. In the Zen layout, `layout.tabs.expanded: false` turns on compact mode, and Firefox's own `expand-on-hover` is switched off because it fights Skein's hover |
+| `skein.focus.compact` | true / false | false | Compact sidebar: a 52px strip of icons that stays on screen (Essentials fold into a 3x3 grid button) |
+| `skein.focus.sidebarHidden` | true / false | false | Show sidebar on hover: the sidebar is tucked away and slides in over the page when the pointer reaches its edge; drag its edge to resize it. In the Zen layout, `layout.tabs.expanded: false` turns on the compact sidebar, and Firefox's own `expand-on-hover` is switched off because it fights Skein's hover |
+| `skein.ui.horizontalStrip` | true / false | false | With horizontal tabs: a narrow strip beside the page with the Essentials button and this space's pins (the toolbar's sidebar button toggles it) |
 | `skein.focus.floatingNewTab` | true / false | true | New tab floats the address bar instead of opening a page |
 | `skein.glance.altClick` | true / false | true | Alt+click a link opens it in Glance |
 | `skein.spaces.showLabels` | true / false | false | Show every space's full name in the switcher |
