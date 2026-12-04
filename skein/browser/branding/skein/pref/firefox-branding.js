@@ -130,6 +130,8 @@ pref("skein.ui.notes", true);
 pref("skein.ui.motion", "smooth");
 pref("skein.ui.revealDelay", 200);
 pref("skein.ui.homeButton", true);
+// First-run tour: shown once, in the first window, then never again.
+pref("skein.welcome.done", false);
 pref("skein.home.clock", true);
 pref("skein.home.tasks", true);
 pref("skein.home.note", true);

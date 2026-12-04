@@ -514,6 +514,7 @@ $("proxy-clear-button").addEventListener("click", () => {
 });
 $("privacy-open-button").addEventListener("click", () => SkeinPrivacy.openPrivacy(browserWindow()));
 $("privacy-test-button").addEventListener("click", () => SkeinPrivacy.openPrivacy(browserWindow(), LEAK_TEST_URLS));
+$("replay-tour").addEventListener("click", () => browserWindow()?.SkeinWelcome?.open());
 
 const observer = () => renderAll();
 const keptObserver = () => scheduleSpaces();

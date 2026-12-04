@@ -25,6 +25,8 @@ class Browser:
             "browser.tabs.warnOnClose": False,
             "browser.warnOnQuit": False,
             "devtools.chrome.enabled": True,
+            # The first-run tour would cover every window under test.
+            "skein.welcome.done": True,
         }
         user_js.update(prefs or {})
         with open(os.path.join(profile, "user.js"), "w") as f:

@@ -1,0 +1,736 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+:root {
+  color-scheme: light dark;
+  --fg: light-dark(#17161c, #f1eff6);
+  --muted: light-dark(rgb(23 22 28 / 0.62), rgb(241 239 246 / 0.62));
+  --card: light-dark(#ffffff, #1c1b21);
+  --line: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.09));
+  --soft: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06));
+  --stage: light-dark(#f3f3f7, #24232a);
+  --accent: AccentColor;
+  --accent: light-dark(#3b6ef5, #7aa2ff);
+  --warm: #f59e6b;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 14px/1.5 system-ui, sans-serif;
+  overflow: hidden;
+}
+
+body {
+  display: grid;
+  place-items: center;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+
+#card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  display: grid;
+  grid-template-rows: auto auto auto;
+  padding: 28px 32px 24px;
+  border-radius: 24px;
+  background:
+    linear-gradient(160deg, light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05)), transparent 60%),
+    var(--card);
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.08)),
+    0 0 0 1px var(--line),
+    0 40px 90px -30px rgb(0 0 0 / 0.55);
+  animation: card-in 560ms var(--ease) backwards;
+  overflow: hidden;
+}
+
+.ghost,
+.primary {
+  height: 34px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  transition: background-color 140ms ease, scale 160ms var(--ease), opacity 160ms ease;
+
+  &:active {
+    scale: 0.97;
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--accent) 55%, transparent);
+    outline-offset: 2px;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.ghost {
+  background: transparent;
+  color: var(--muted);
+
+  &:hover {
+    background: var(--soft);
+    color: var(--fg);
+  }
+}
+
+.primary {
+  min-width: 128px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -8px var(--accent);
+
+  &:hover {
+    background: color-mix(in oklab, var(--accent) 88%, #000);
+  }
+}
+
+#skip {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 16px;
+  z-index: 2;
+}
+
+/* ------------------------------------------------------------ stage */
+
+#stage {
+  position: relative;
+  height: 236px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 20px;
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 90% at 20% 0%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 100% 100%, color-mix(in oklab, var(--warm) 12%, transparent), transparent 60%),
+    var(--stage);
+  overflow: hidden;
+}
+
+.glyph {
+  position: absolute;
+  width: 88px;
+  height: 88px;
+  background: url("chrome://browser/content/skein/skein-glyph.svg") center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: var(--accent);
+  filter: drop-shadow(0 10px 24px color-mix(in oklab, var(--accent) 45%, transparent));
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 400ms ease, scale 600ms var(--spring);
+}
+
+.mock {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 8px;
+  width: 400px;
+  height: 196px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: light-dark(rgb(255 255 255 / 0.75), rgb(18 18 22 / 0.8));
+  box-shadow: 0 0 0 1px var(--line), 0 18px 40px -22px rgb(0 0 0 / 0.5);
+  transition: opacity 400ms ease, scale 600ms var(--ease), filter 400ms ease;
+
+  i,
+  span,
+  b {
+    display: block;
+  }
+}
+
+.m-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+  border-radius: 9px;
+  --tint: var(--accent);
+  background: color-mix(in oklab, var(--tint) 10%, transparent);
+  transition: background-color 500ms ease;
+}
+
+.m-url {
+  height: 16px;
+  border-radius: 6px;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow 300ms ease;
+}
+
+.m-ess {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+
+  > i {
+    height: 16px;
+    border-radius: 5px;
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
+.m-pin,
+.m-tabs > span,
+.m-folder > span {
+  height: 9px;
+  border-radius: 4px;
+  background: var(--soft);
+}
+
+.m-pin {
+  height: 12px;
+}
+
+.m-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  > b {
+    height: 12px;
+    border-radius: 4px;
+    background: color-mix(in oklab, var(--warm) 30%, transparent);
+  }
+
+  > span {
+    margin-inline-start: 10px;
+    height: 0;
+    opacity: 0;
+    transition: height 400ms var(--ease), opacity 300ms ease;
+  }
+}
+
+.m-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  > .sel {
+    background: color-mix(in oklab, var(--tint) 30%, transparent);
+  }
+}
+
+.m-dots {
+  margin-top: auto;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+
+  > i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--muted);
+    opacity: 0.5;
+    transition: width 300ms var(--ease), background-color 300ms ease, opacity 300ms ease;
+  }
+
+  > .on {
+    width: 14px;
+    border-radius: 3px;
+    background: var(--tint);
+    opacity: 1;
+  }
+}
+
+.m-page {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  border-radius: 9px;
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.m-clock {
+  display: flex;
+  font-size: 34px;
+  font-weight: 250;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  opacity: 0.25;
+  transition: opacity 400ms ease;
+
+  > em {
+    font-style: normal;
+  }
+}
+
+.m-widgets {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 6px;
+  opacity: 0.25;
+  transition: opacity 400ms ease;
+
+  > i {
+    height: 44px;
+    border-radius: 8px;
+    background: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06));
+    box-shadow: 0 0 0 1px var(--line);
+  }
+}
+
+.m-prompt {
+  position: absolute;
+  inset-inline: 16px;
+  bottom: 14px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: light-dark(#fff, #2a2930);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 20px -10px rgb(0 0 0 / 0.5);
+  font-size: 11px;
+  opacity: 0;
+  translate: 0 12px;
+  transition: opacity 300ms ease, translate 400ms var(--ease);
+
+  > span {
+    overflow: hidden;
+    white-space: nowrap;
+    width: 0;
+    border-inline-end: 1.5px solid var(--accent);
+  }
+}
+
+.m-shield {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 64px;
+  height: 64px;
+  background: url("chrome://browser/content/skein/icons/shield-check.svg") center / contain no-repeat;
+  -moz-context-properties: fill, stroke;
+  fill: var(--accent);
+  stroke: var(--accent);
+  filter: drop-shadow(0 8px 18px color-mix(in oklab, var(--accent) 45%, transparent));
+  opacity: 0;
+  scale: 0.7;
+  transition: opacity 300ms ease, scale 500ms var(--spring);
+}
+
+/* What each slide lights up. */
+body[data-slide="welcome"] {
+  .mock {
+    opacity: 0.18;
+    scale: 0.92;
+    filter: blur(2px);
+  }
+
+  .glyph {
+    opacity: 1;
+    scale: 1;
+    animation: float 5s ease-in-out infinite;
+  }
+}
+
+body[data-slide="spaces"] {
+  .m-side {
+    animation: space-tint 4.8s var(--ease) infinite;
+  }
+
+  .m-tabs,
+  .m-pin,
+  .m-folder {
+    animation: space-slide 2.4s var(--ease) infinite;
+  }
+
+  .m-dots > i {
+    animation: dot-move 4.8s var(--ease) infinite;
+  }
+
+  .m-dots > i:nth-child(2) {
+    animation-delay: -2.4s;
+  }
+
+  .m-dots > i:nth-child(3) {
+    animation: none;
+  }
+}
+
+body[data-slide="pins"] {
+  .m-ess > i {
+    background: color-mix(in oklab, var(--accent) 22%, transparent);
+    animation: pop 600ms var(--spring) backwards;
+  }
+
+  .m-ess > i:nth-child(2) {
+    animation-delay: 80ms;
+  }
+
+  .m-ess > i:nth-child(3) {
+    animation-delay: 160ms;
+  }
+
+  .m-ess > i:nth-child(4) {
+    animation-delay: 240ms;
+  }
+
+  .m-pin {
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    animation: glow 2s ease-in-out 400ms infinite;
+  }
+
+  .m-folder > span {
+    height: 9px;
+    opacity: 1;
+    transition-delay: 500ms;
+  }
+}
+
+body[data-slide="home"] {
+  .m-url {
+    box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 12px -2px var(--accent);
+  }
+
+  .m-clock {
+    opacity: 1;
+
+    > em {
+      animation: blink 2s ease-in-out infinite;
+    }
+  }
+
+  .m-widgets {
+    opacity: 1;
+
+    > i {
+      animation: rise 600ms var(--ease) backwards;
+    }
+
+    > i:nth-child(2) {
+      animation-delay: 90ms;
+    }
+
+    > i:nth-child(3) {
+      animation-delay: 180ms;
+    }
+  }
+}
+
+body[data-slide="agent"] {
+  .m-side {
+    animation: warm 3.6s var(--ease) 1.4s both;
+  }
+
+  .m-prompt {
+    opacity: 1;
+    translate: 0 0;
+
+    > span {
+      animation: type 1.2s steps(23) 300ms forwards, caret 0.8s steps(1) infinite;
+    }
+  }
+}
+
+body[data-slide="privacy"] {
+  .mock {
+    opacity: 0.7;
+  }
+
+  .m-url {
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+
+  .m-shield {
+    opacity: 1;
+    scale: 1;
+  }
+
+  .m-clock,
+  .m-widgets {
+    opacity: 0;
+  }
+}
+
+/* ----------------------------------------------------------- slides */
+
+#slides {
+  display: grid;
+  min-height: 112px;
+
+  > section {
+    grid-area: 1 / 1;
+    opacity: 0;
+    translate: 24px 0;
+    visibility: hidden;
+    transition: opacity 260ms ease, translate 420ms var(--ease), visibility 0s 420ms;
+  }
+
+  > section[current] {
+    opacity: 1;
+    translate: 0 0;
+    visibility: visible;
+    transition: opacity 320ms ease 60ms, translate 480ms var(--ease) 40ms, visibility 0s;
+  }
+}
+
+body[data-dir="back"] #slides > section:not([current]) {
+  translate: -24px 0;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+p {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--soft);
+  box-shadow: inset 0 -1px 0 var(--line), 0 0 0 1px var(--line);
+  color: var(--fg);
+  font: 600 11.5px/1.6 system-ui, sans-serif;
+  text-align: center;
+}
+
+.layouts {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+
+  > button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 12px;
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow 160ms ease, background-color 160ms ease;
+
+    &:hover {
+      background: color-mix(in oklab, var(--accent) 8%, var(--soft));
+    }
+
+    &[aria-checked="true"] {
+      background: color-mix(in oklab, var(--accent) 12%, transparent);
+      box-shadow: inset 0 0 0 1.5px var(--accent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.lay {
+  position: relative;
+  width: 30px;
+  height: 22px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  opacity: 0.8;
+
+  &::before {
+    content: "";
+    position: absolute;
+    background: currentColor;
+    border-radius: 2px;
+  }
+
+  &.v::before {
+    inset: 4px auto 4px 4px;
+    width: 6px;
+  }
+
+  &.h::before {
+    inset: 4px 4px auto 4px;
+    height: 4px;
+  }
+}
+
+/* ----------------------------------------------------------- footer */
+
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+#dots {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+
+  > button {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: var(--muted);
+    opacity: 0.35;
+    transition: width 320ms var(--ease), opacity 200ms ease, background-color 200ms ease;
+
+    &[aria-selected="true"] {
+      width: 22px;
+      background: var(--accent);
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+/* ------------------------------------------------------- keyframes */
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+    scale: 0.97;
+  }
+}
+
+@keyframes float {
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+@keyframes space-tint {
+  0%,
+  45% {
+    --tint: var(--accent);
+    background-color: color-mix(in oklab, var(--accent) 10%, transparent);
+  }
+  50%,
+  95% {
+    background-color: color-mix(in oklab, #22c55e 12%, transparent);
+  }
+}
+
+@keyframes space-slide {
+  0%,
+  80% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  90% {
+    translate: -14px 0;
+    opacity: 0;
+  }
+  91% {
+    translate: 14px 0;
+  }
+}
+
+@keyframes dot-move {
+  0%,
+  45% {
+    width: 14px;
+    opacity: 1;
+  }
+  50%,
+  95% {
+    width: 5px;
+    opacity: 0.5;
+  }
+}
+
+@keyframes pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+
+@keyframes glow {
+  50% {
+    box-shadow: 0 0 0 1.5px var(--accent);
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes warm {
+  to {
+    background-color: color-mix(in oklab, var(--warm) 22%, transparent);
+  }
+}
+
+@keyframes type {
+  to {
+    width: 23ch;
+  }
+}
+
+@keyframes caret {
+  50% {
+    border-color: transparent;
+  }
+}
+
+body[motion-off] :is(*, *::before) {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(*, *::before) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-height: 560px) {
+  #stage {
+    display: none;
+  }
+}

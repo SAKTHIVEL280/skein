@@ -4009,3 +4009,34 @@ tab-group[skein-space-hidden] {
     animation: none;
   }
 }
+
+/* First-run tour: the window dims and softens behind a card drawn in its
+ * own document (welcome.html), above everything but real popups. */
+#skein-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  background: light-dark(rgb(240 240 245 / 0.45), rgb(8 8 12 / 0.55));
+  backdrop-filter: blur(14px) saturate(1.2);
+  animation: skein-welcome-in calc(var(--skein-motion, 1) * 360ms) ease-out;
+  transition: opacity calc(var(--skein-motion, 1) * 260ms) ease;
+
+  &[closing] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  > iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color-scheme: light dark;
+  }
+}
+
+@keyframes skein-welcome-in {
+  from {
+    opacity: 0;
+  }
+}

@@ -39,6 +39,7 @@ const PREF_NOTES = "skein.ui.notes";
 const PREF_SIDEBAR_URLBAR = "skein.ui.sidebarUrlbar";
 const PREF_DOMAIN_ONLY = "skein.ui.urlDomainOnly";
 const NOTES_URL = "chrome://browser/content/skein/notes.html";
+const WELCOME_URL = "chrome://browser/content/skein/welcome.html";
 const MEDIA_ATTRS = new Set(["label", "image", "muted", "soundplaying", "activemedia-blocked", "selected"]);
 const EMPTY_URL = "chrome://browser/content/skein/empty.html";
 
@@ -141,6 +142,7 @@ export const SkeinFocus = {
     this._initTopBar(win);
     this._initMedia(win);
     this._initNotes(win);
+    this._initWelcome(win);
     this._holdSidebar(win);
     this._initShortcuts(win);
     this._initSidebarUrlbar(win);
@@ -686,6 +688,83 @@ export const SkeinFocus = {
       Services.prefs.removeObserver("skein.ui.motion", apply);
       Services.prefs.removeObserver("skein.ui.revealDelay", apply);
     });
+  },
+
+  /**
+   * The first-run tour: a card over the whole window, in its own document so
+   * no skill CSS can reach or restyle it. Shown once (skein.welcome.done),
+   * never in private windows; about:skein can replay it.
+   */
+  _initWelcome(win) {
+    const doc = win.document;
+    let overlay = null;
+    let returnFocus = null;
+    let watchdog = 0;
+    const close = () => {
+      if (!overlay) {
+        return;
+      }
+      const node = overlay;
+      overlay = null;
+      win.clearTimeout(watchdog);
+      doc.body.inert = false;
+      node.setAttribute("closing", "");
+      const done = () => node.remove();
+      node.addEventListener("transitionend", done, { once: true });
+      win.setTimeout(done, 400);
+      (returnFocus?.isConnected ? returnFocus : win.gURLBar?.inputField)?.focus?.();
+    };
+    const open = () => {
+      if (overlay || win.PrivateBrowsingUtils?.isWindowPrivate(win)) {
+        return;
+      }
+      returnFocus = doc.activeElement;
+      overlay = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+      overlay.id = "skein-welcome";
+      const frame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
+      frame.setAttribute("src", WELCOME_URL);
+      frame.setAttribute("title", "Welcome to Skein");
+      overlay.appendChild(frame);
+      // A modal card: the window behind it (all of <body>; the overlay sits
+      // after it) takes no focus or clicks until the tour closes, so the
+      // address bar or a page focusing itself cannot pull focus out.
+      doc.documentElement.appendChild(overlay);
+      doc.body.inert = true;
+      // Into the card, onto its first button, once its page is ready.
+      frame.addEventListener(
+        "load",
+        () => frame.contentWindow?.SkeinWelcomePage && frame.contentDocument.getElementById("next")?.focus(),
+        true
+      );
+      // Never leave the window locked: a tour that failed to load goes away.
+      watchdog = win.setTimeout(() => !frame.contentWindow?.SkeinWelcomePage && close(), 5000);
+    };
+    win.SkeinWelcome = { open, close, get isOpen() { return !!overlay; } };
+    if (!Services.prefs.getBoolPref("skein.welcome.done", true)) {
+      // Only the first window of the session, after its delayed startup:
+      // that is where Firefox focuses the address bar, which would
+      // otherwise pull focus back out of the card.
+      const others = [...Services.wm.getEnumerator("navigator:browser")].filter(w => w !== win);
+      if (!others.length) {
+        const later = () => win.setTimeout(open, 300);
+        if (win.gBrowserInit?.delayedStartupFinished) {
+          later();
+        } else {
+          const obs = subject => {
+            if (subject === win) {
+              Services.obs.removeObserver(obs, "browser-delayed-startup-finished");
+              later();
+            }
+          };
+          Services.obs.addObserver(obs, "browser-delayed-startup-finished");
+          win.addEventListener("unload", () => {
+            try {
+              Services.obs.removeObserver(obs, "browser-delayed-startup-finished");
+            } catch (e) {}
+          });
+        }
+      }
+    }
   },
 
   /**

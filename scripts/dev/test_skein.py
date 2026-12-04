@@ -1166,6 +1166,77 @@ def main():
         check("spaces survive quit and session restore", r["active"] == "Work" and r["tabs"] == want, str(r))
 
 
+    # ------------------------------------------------- first-run tour (12.5)
+    prof_w = os.path.join(TMP, "profile-welcome")
+    with Browser(BINARY, prof_w, headless=not HEADED, env=env, prefs={"skein.welcome.done": False}) as b:
+        time.sleep(4)
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          (async () => {
+            const out = {};
+            try {
+            const ov = () => document.getElementById("skein-welcome");
+            const page = () => ov()?.firstChild.contentWindow;
+            for (let i = 0; i < 30 && !page()?.SkeinWelcomePage; i++) await sleep(100);
+            out.shown = !!page()?.SkeinWelcomePage;
+            const d = page().document;
+            const card = d.getElementById("card").getBoundingClientRect();
+            out.centred = Math.abs(card.left + card.width / 2 - page().innerWidth / 2) < 2 && card.top > 0 && card.bottom < page().innerHeight;
+            out.focused = d.activeElement?.id === "next";
+            out.active = [d.activeElement?.localName, d.activeElement?.id, document.activeElement?.localName, document.activeElement?.id, d.hasFocus()];
+            const key = k => (d.activeElement || d.body).dispatchEvent(new (page().KeyboardEvent)("keydown", { key: k, bubbles: true }));
+            d.getElementById("next").click(); await sleep(100);
+            key("ArrowRight"); await sleep(100);
+            out.step2 = page().SkeinWelcomePage.step === 2 && d.body.dataset.slide === "pins";
+            key("ArrowLeft"); await sleep(100);
+            out.back = page().SkeinWelcomePage.step === 1;
+            page().SkeinWelcomePage.go(5); await sleep(100);
+            out.last = d.getElementById("next").textContent === "Start browsing" && d.getElementById("skip").hidden;
+            const vertical = Services.prefs.getBoolPref("sidebar.verticalTabs");
+            d.querySelector(`.layouts [data-vertical="${!vertical}"]`).click(); await sleep(400);
+            out.layout = Services.prefs.getBoolPref("sidebar.verticalTabs") === !vertical && d.querySelector(`.layouts [data-vertical="${!vertical}"]`).getAttribute("aria-checked") === "true";
+            Services.prefs.setBoolPref("sidebar.verticalTabs", vertical); await sleep(400);
+            out.stillOpen = !!ov();
+            // The window behind is inert: nothing there can take focus.
+            gURLBar.focus();
+            out.inert = document.body.inert && d.activeElement?.id !== undefined && !gURLBar.focused;
+            key("Escape"); await sleep(500);
+            out.closed = !ov() && Services.prefs.getBoolPref("skein.welcome.done") && !document.body.inert;
+            // Replay from about:skein, then the button skips it.
+            const tab = gBrowser.selectedTab = gBrowser.addTrustedTab("about:skein");
+            for (let i = 0; i < 40 && !tab.linkedBrowser.contentDocument?.getElementById("replay-tour"); i++) await sleep(100);
+            tab.linkedBrowser.contentDocument.getElementById("replay-tour").click();
+            for (let i = 0; i < 30 && !page()?.SkeinWelcomePage; i++) await sleep(100);
+            out.replay = !!page()?.SkeinWelcomePage;
+            page().document.body.click(); await sleep(500);
+            out.skipped = !ov() && !document.body.inert;
+            // A tour page that never loads cannot lock the window.
+            window.SkeinWelcome.open();
+            for (let i = 0; i < 30 && !page()?.SkeinWelcomePage; i++) await sleep(100);
+            delete page().SkeinWelcomePage;
+            await sleep(5600);
+            out.watchdog = !ov() && !document.body.inert;
+            // Never over a private window; never again in a new window.
+            const priv = OpenBrowserWindow({ private: true });
+            await new Promise(r => priv.addEventListener("load", r, { once: true })); await sleep(1500);
+            priv.SkeinWelcome?.open(); await sleep(300);
+            out.notPrivate = !priv.document.getElementById("skein-welcome");
+            priv.close();
+            const w2 = OpenBrowserWindow();
+            await new Promise(r => w2.addEventListener("load", r, { once: true })); await sleep(1500);
+            out.once = !w2.document.getElementById("skein-welcome");
+            w2.close();
+            } catch (e) {
+              out.error = String(e) + " " + e.stack;
+            }
+            resolve(out);
+          })();
+        """)
+        check("tour: the first window opens with the tour, centred, focus on its button", r.get("shown") and r.get("centred") and r.get("focused"), str(r))
+        check("tour: buttons and arrow keys step through; the last slide picks the tabs layout", r.get("step2") and r.get("back") and r.get("last") and r.get("layout") and r.get("stillOpen") and r.get("inert"), str(r))
+        check("tour: Esc or a click outside closes it for good; about:skein replays it; a broken load never locks the window; never in private or later windows", r.get("closed") and r.get("replay") and r.get("skipped") and r.get("watchdog") and r.get("notPrivate") and r.get("once"), str(r))
+
     # Focus features (SkeinFocus.sys.mjs)
     prof2 = os.path.join(TMP, "profile-focus")
     with Browser(BINARY, prof2, headless=not HEADED, env=env) as b:

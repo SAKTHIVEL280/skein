@@ -605,6 +605,31 @@ button.danger {
   }
 }
 
+.sidenav > .tour {
+  margin: auto 0 0;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  opacity: 0.62;
+  transition: background-color 120ms ease, opacity 120ms ease;
+
+  &:hover {
+    opacity: 1;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: -2px;
+  }
+}
+
 .nav-dot {
   width: 7px;
   height: 7px;

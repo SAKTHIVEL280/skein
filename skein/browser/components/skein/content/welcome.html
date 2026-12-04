@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+  <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:; object-src 'none'" />
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Welcome to Skein</title>
+    <link rel="stylesheet" href="chrome://browser/content/skein/welcome.css" />
+    <script defer="defer" src="chrome://browser/content/skein/welcome.js"></script>
+  </head>
+  <body>
+    <div id="card" role="dialog" aria-modal="true" aria-labelledby="title-0">
+      <button id="skip" class="ghost">Skip</button>
+
+      <div id="stage" aria-hidden="true">
+        <!-- One mock window; each slide lights a different part of it. -->
+        <div class="mock">
+          <div class="m-side">
+            <div class="m-url"></div>
+            <div class="m-ess"><i></i><i></i><i></i><i></i></div>
+            <div class="m-pin"></div>
+            <div class="m-folder"><b></b><span></span><span></span></div>
+            <div class="m-tabs">
+              <span></span><span class="sel"></span><span></span><span></span>
+            </div>
+            <div class="m-dots"><i class="on"></i><i></i><i></i></div>
+          </div>
+          <div class="m-page">
+            <div class="m-clock"><span>9</span><em>:</em><span>41</span></div>
+            <div class="m-widgets"><i></i><i></i><i></i></div>
+            <div class="m-prompt"><span>Make the sidebar warmer</span></div>
+            <div class="m-shield"></div>
+          </div>
+        </div>
+        <div class="glyph"></div>
+      </div>
+
+      <div id="slides">
+        <section data-slide="welcome">
+          <h1 id="title-0">Welcome to Skein</h1>
+          <p>A calm browser that keeps each part of your life in its own space. Here is the short version. It takes under a minute.</p>
+        </section>
+        <section data-slide="spaces">
+          <h1>Spaces</h1>
+          <p>Work, home, a side project: each space keeps its own tabs, colour and container, so logins stay apart. Switch with the dots at the bottom of the sidebar or <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>1</kbd>–<kbd>9</kbd>.</p>
+        </section>
+        <section data-slide="pins">
+          <h1>Essentials, pins and folders</h1>
+          <p>Essentials are the few sites you always want, as tiles at the top. Pins stay in one space. Drag a tab onto either, or press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>F</kbd> to gather tabs into a folder.</p>
+        </section>
+        <section data-slide="home">
+          <h1>The address bar and Home</h1>
+          <p>Search from the top of the sidebar. Every space has a Home with a clock, tasks, a note and a focus timer. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> opens notes and tasks next to any page.</p>
+        </section>
+        <section data-slide="agent">
+          <h1>Make it yours, with an agent</h1>
+          <p>Ask an AI coding agent to restyle Skein in plain words. Every change is checked before it applies, and about:skein can roll any of them back.</p>
+        </section>
+        <section data-slide="privacy">
+          <h1>Private by default</h1>
+          <p>Tracking protection is on, and nothing is suggested from trending searches. The address bar and the padlock can never be hidden or faked by a theme.</p>
+          <div class="layouts" role="radiogroup" aria-label="Tabs layout">
+            <button role="radio" data-vertical="true"><span class="lay v"></span>Tabs in a sidebar</button>
+            <button role="radio" data-vertical="false"><span class="lay h"></span>Tabs along the top</button>
+          </div>
+        </section>
+      </div>
+
+      <footer>
+        <div id="dots" role="tablist" aria-label="Steps"></div>
+        <button id="back" class="ghost">Back</button>
+        <button id="next" class="primary">Take the tour</button>
+      </footer>
+    </div>
+  </body>
+</html>

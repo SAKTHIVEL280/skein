@@ -15,5 +15,8 @@ browser.jar:
     content/browser/skein/notes.js
     content/browser/skein/notes.css
     content/browser/skein/keyboard.svg
+    content/browser/skein/welcome.html
+    content/browser/skein/welcome.js
+    content/browser/skein/welcome.css
     content/browser/skein/icons/ (icons/*.svg)
     content/browser/skein/icons/LICENSE (icons/LICENSE)
