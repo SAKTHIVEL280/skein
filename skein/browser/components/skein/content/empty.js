@@ -289,6 +289,12 @@ function setRollingTime(node, text) {
   node.setAttribute("aria-label", text);
 }
 
+function setText(node, text) {
+  if (node && node.textContent !== text) {
+    node.textContent = text;
+  }
+}
+
 function skyPhase(hour) {
   return hour >= 5 && hour < 8 ? "sunrise" : hour >= 8 && hour < 17 ? "sun" : hour >= 17 && hour < 20 ? "sunset" : "moon";
 }
@@ -356,19 +362,21 @@ function tick() {
     if (sweep && !sweep.style.animationDelay) {
       sweep.style.animationDelay = `-${now.getSeconds() + now.getMilliseconds() / 1000}s`;
     }
+    // Runs every second: touch the page only when something really changed.
     const sky = clock.parentNode.querySelector(".sky");
-    if (sky) {
-      sky.dataset.phase = skyPhase(now.getHours());
+    const phase = skyPhase(now.getHours());
+    if (sky && sky.dataset.phase !== phase) {
+      sky.dataset.phase = phase;
     }
-    $("date").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now);
-    $("greeting").textContent = greeting(now.getHours());
+    setText($("date"), new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now));
+    setText($("greeting"), greeting(now.getHours()));
   }
   const ring = document.querySelector(".focus-ring");
   if (ring && SkeinNotes.session) {
     const { endsAt, minutes } = SkeinNotes.session;
     const left = Math.max(0, endsAt - Date.now());
     ring.querySelector(".fill").style.strokeDasharray = `${Math.max(0.5, (1 - left / (minutes * 60_000)) * 100)} 100`;
-    ring.querySelector(".focus-left").textContent = `${Math.max(1, Math.ceil(left / 60000))}`;
+    setText(ring.querySelector(".focus-left"), `${Math.max(1, Math.ceil(left / 60000))}`);
   }
   for (const node of document.querySelectorAll("[data-zone]")) {
     node.textContent = zoneTime(node.dataset.zone);

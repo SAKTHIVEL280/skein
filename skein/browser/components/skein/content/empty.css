@@ -63,8 +63,10 @@ body {
     width: 70vmax;
     height: 70vmax;
     border-radius: 50%;
-    filter: blur(60px);
     opacity: 0;
+    /* The gradient is soft already; a blur filter here would be redone
+     * (and every glass card above re-blurred) on each frame of the drift. */
+    will-change: translate, scale;
     animation:
       glow-in 1200ms ease-out 80ms forwards,
       drift 38s ease-in-out infinite alternate;
@@ -241,6 +243,7 @@ body {
   -moz-context-properties: fill;
   fill: var(--accent);
   filter: drop-shadow(0 0 6px color-mix(in oklab, var(--accent) 60%, transparent));
+  will-change: rotate, translate;
 
   &[data-phase="sun"] {
     animation: spin 24s linear infinite;
@@ -299,6 +302,10 @@ body {
   > .colon {
     margin-inline: 0.02em;
     translate: 0 -0.06em;
+    /* Its own gradient, so breathing never repaints the digits. */
+    background: inherit;
+    background-clip: text;
+    will-change: opacity;
     animation: breathe 2s ease-in-out infinite;
   }
 
@@ -331,6 +338,7 @@ body {
     inset: 0;
     transform-origin: left;
     background: linear-gradient(90deg, transparent, var(--accent), var(--accent-2));
+    will-change: scale;
     animation: sweep 60s linear infinite;
   }
 }
