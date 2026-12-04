@@ -28,6 +28,10 @@ class Browser:
             # The first-run tour would cover every window under test.
             "skein.welcome.done": True,
         }
+        # SKEIN_TEST_SCALE=1.5 runs as on a 150% display (Windows' common
+        # laptop scaling); headless windows ignore the system's own setting.
+        if os.environ.get("SKEIN_TEST_SCALE"):
+            user_js["layout.css.devPixelsPerPx"] = os.environ["SKEIN_TEST_SCALE"]
         user_js.update(prefs or {})
         with open(os.path.join(profile, "user.js"), "w") as f:
             for k, v in user_js.items():
@@ -35,8 +39,11 @@ class Browser:
         e = dict(os.environ)
         if headless:
             e["MOZ_HEADLESS"] = "1"
-            e["MOZ_HEADLESS_WIDTH"] = "1280"
-            e["MOZ_HEADLESS_HEIGHT"] = "800"
+            # Device pixels: with SKEIN_TEST_SCALE the window keeps 1280x800
+            # CSS pixels, as a 1920x1200 screen at 150% would.
+            scale = float(os.environ.get("SKEIN_TEST_SCALE") or 1)
+            e["MOZ_HEADLESS_WIDTH"] = str(round(1280 * scale))
+            e["MOZ_HEADLESS_HEIGHT"] = str(round(800 * scale))
         e.update(env or {})
         self.proc = subprocess.Popen(
             [binary, "--marionette", "-remote-allow-system-access", "--no-remote", "--profile", profile, *args],
