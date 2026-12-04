@@ -1,0 +1,30 @@
+diff --git i/dom/chrome-webidl/IOUtils.webidl w/dom/chrome-webidl/IOUtils.webidl
+index add36bcfde..4d073ffa8f 100644
+--- i/dom/chrome-webidl/IOUtils.webidl
++++ w/dom/chrome-webidl/IOUtils.webidl
+@@ -766,6 +766,12 @@ dictionary WindowsFileAttributes {
+    * Whether or not the file is classified as a system file.
+    */
+   boolean system;
++  /**
++   * Whether the path itself is a reparse point (a symbolic link, a junction
++   * or another link). Reported by getWindowsAttributes only; ignored by
++   * setWindowsAttributes.
++   */
++  boolean reparsePoint;
+ };
+ #endif
+ 
+diff --git i/xpcom/ioutils/IOUtils.cpp w/xpcom/ioutils/IOUtils.cpp
+index f42f65a163..f6eac2282a 100644
+--- i/xpcom/ioutils/IOUtils.cpp
++++ w/xpcom/ioutils/IOUtils.cpp
+@@ -1024,6 +1024,8 @@ already_AddRefed<Promise> IOUtils::GetWindowsAttributes(GlobalObject& aGlobal,
+                   attrs.mReadOnly.Construct(aAttrs & FILE_ATTRIBUTE_READONLY);
+                   attrs.mHidden.Construct(aAttrs & FILE_ATTRIBUTE_HIDDEN);
+                   attrs.mSystem.Construct(aAttrs & FILE_ATTRIBUTE_SYSTEM);
++                  attrs.mReparsePoint.Construct(aAttrs &
++                                                FILE_ATTRIBUTE_REPARSE_POINT);
+ 
+                   promise->MaybeResolve(attrs);
+                 },

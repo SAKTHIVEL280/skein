@@ -20,6 +20,17 @@ BINARY = args[0] if args else os.path.join(ROOT, "obj-skein", "dist", "bin", "sk
 TMP = tempfile.mkdtemp(prefix="skein-test-")
 CONFIG = os.path.join(TMP, "config")
 CUSTOM = os.path.join(CONFIG, "skein-customization", "custom")
+# A Windows build run under Wine (scripts that end in -wine.sh) sees this
+# machine's files on drive Z: and wants Windows paths and file URLs.
+WINE = BINARY.endswith("-wine.sh") or os.environ.get("SKEIN_WINE") == "1"
+
+
+def native_path(p):
+    return "Z:" + p.replace("/", "\\") if WINE else p
+
+
+def file_url(p):
+    return "file:///Z:" + p if WINE else "file://" + p
 results = []
 
 
@@ -194,11 +205,42 @@ def main():
         st = status(b, "integrity-failed")
         check("integrity check reads pixels: address bar text matching its background is caught", st and st["state"] == "integrity-failed" and "told apart" in json.dumps(st["integrity"]), str(st))
 
-        os.symlink(os.path.join(TMP, "profile", "prefs.js"), os.path.join(CUSTOM, "skills", "evil", "chrome.css.link"))
+        # A link to a file and a link to a folder (a junction on Windows):
+        # neither is followed. Under Wine a link to a file looks like a plain
+        # file (real Windows marks it as a reparse point), so only the folder
+        # link is tried there.
+        linked_dir = os.path.join(TMP, "linked-assets")
+        os.makedirs(linked_dir, exist_ok=True)
+        open(os.path.join(linked_dir, "secret.png"), "wb").write(b"\x89PNG\r\n\x1a\n")
+        links = {"skills/evil/assets": linked_dir}
+        if not WINE:
+            links["skills/evil/chrome.css.link"] = os.path.join(TMP, "profile", "prefs.js")
+        for rel, target in links.items():
+            os.symlink(target, os.path.join(CUSTOM, *rel.split("/")))
         skill("evil", ["css"], chrome_css=".tab-label { color: #ffffff; }\n")
         st = status(b, "rejected")
-        check("symlinks in the folder are refused", st and st["state"] == "rejected" and any(e["code"] == "symlink" for e in st["errors"]), str(st))
-        os.remove(os.path.join(CUSTOM, "skills", "evil", "chrome.css.link"))
+        refused = {e["file"] for e in (st or {}).get("errors", []) if e["code"] == "symlink"}
+        followed = [e for e in (st or {}).get("errors", []) + (st or {}).get("warnings", []) if "secret" in json.dumps(e)]
+        check("symlinks in the folder are refused, to a file or a folder, and a linked folder is never read", st and st["state"] == "rejected" and refused == set(links) and not followed, str(st))
+        for rel in links:
+            os.remove(os.path.join(CUSTOM, *rel.split("/")))
+
+        # Clearing the folder (rollback) deletes a link, never what it points at.
+        outside = os.path.join(TMP, "outside")
+        os.makedirs(outside, exist_ok=True)
+        open(os.path.join(outside, "keep.txt"), "w").write("keep")
+        tree = os.path.join(TMP, "rmtree", "skills", "x")
+        os.makedirs(tree, exist_ok=True)
+        os.symlink(outside, os.path.join(tree, "assets"))
+        open(os.path.join(tree, "skill.json"), "w").write("{}")
+        r = b.chrome_async("""
+          const [path, resolve] = arguments;
+          const { SkeinCustomization: SC } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinCustomization.sys.mjs");
+          SC._removeTree(path).then(() => resolve("ok"), e => resolve(String(e)));
+        """, (native_path(os.path.join(TMP, "rmtree", "skills")),))
+        # Under Wine, RemoveDirectoryW follows a Unix symlink, so the link
+        # itself cannot be deleted there; on Windows it removes a junction.
+        check("folder clean-up removes a link without emptying its target", (r == "ok" or (WINE and "NOT_EMPTY" in r)) and os.path.exists(os.path.join(outside, "keep.txt")) and (WINE or not os.path.lexists(os.path.join(TMP, "rmtree", "skills"))), f"{r} keep={os.path.exists(os.path.join(outside, 'keep.txt'))} tree={os.path.lexists(os.path.join(TMP, 'rmtree', 'skills'))}")
 
         # -------------------------------------------- second valid + rollback
         skill("sunrise", ["css", "prefs"],
@@ -247,7 +289,7 @@ def main():
           const wait = () => (browser.contentDocument?.readyState === "complete" && browser.currentURI.spec === "about:skein" && browser.contentDocument.querySelectorAll("#history-list li").length ? done() : setTimeout(wait, 100));
           wait();
         """)
-        check("about:skein shows status, folder, skills, history, spaces", page["badge"] == "Applied" and page["dir"] == CUSTOM and page["skills"] >= 1 and page["history"] >= 2 and page["spaces"] == 1, str(page))
+        check("about:skein shows status, folder, skills, history, spaces", page["badge"] == "Applied" and page["dir"] == native_path(CUSTOM) and page["skills"] >= 1 and page["history"] >= 2 and page["spaces"] == 1, str(page))
         shot(b, "04-about-skein")
         # Bug report 2, 3.1-3.3: a real spaces manager and a decluttered page.
         page = b.chrome_async(SP + """
@@ -506,7 +548,7 @@ def main():
         # ------------------------------------------------- notes and tasks
         spec = os.path.join(TMP, "spec.html")
         open(spec, "w").write("<!doctype html><title>Spec page</title><p>spec")
-        h = b.chrome(SP + f"const SPEC_URL = {json.dumps('file://' + spec)};" + """
+        h = b.chrome(SP + f"const SPEC_URL = {json.dumps(file_url(spec))};" + """
           return new Promise(resolve => {
             const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
             const P = Services.scriptSecurityManager.getSystemPrincipal();

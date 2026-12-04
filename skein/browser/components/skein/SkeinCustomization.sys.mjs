@@ -392,6 +392,53 @@ export const SkeinCustomization = {
 
   /* ------------------------------------------------------- reading folder */
 
+  /**
+   * Recursive remove that deletes links, never what they point at. On
+   * Windows IOUtils' recursive remove walks into a junction and empties its
+   * target, which could be anywhere (the profile included).
+   */
+  async _removeTree(path) {
+    if (!(await IOUtils.exists(path))) {
+      return;
+    }
+    if (Services.appinfo.OS === "WINNT") {
+      if (await this._isWindowsLink(path)) {
+        await IOUtils.remove(path);
+        return;
+      }
+      if ((await IOUtils.stat(path)).type === "directory") {
+        for (const child of await IOUtils.getChildren(path)) {
+          await this._removeTree(child);
+        }
+      }
+    }
+    await IOUtils.remove(path, { recursive: true, ignoreAbsent: true });
+  },
+
+  /** Windows: nsIFile.isSymlink() is always false there, so a symlink or
+   * junction (which any user can make) shows only as a reparse point
+   * (patch 0009). */
+  async _isLink(path) {
+    if (Services.appinfo.OS === "WINNT") {
+      return this._isWindowsLink(path);
+    }
+    try {
+      const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      file.initWithPath(path);
+      return file.isSymlink();
+    } catch (e) {
+      return true;
+    }
+  },
+
+  async _isWindowsLink(path) {
+    try {
+      return !!(await IOUtils.getWindowsAttributes(path)).reparsePoint;
+    } catch (e) {
+      return true;
+    }
+  },
+
   async _walk(dir, rel, depth, out) {
     if (depth > MAX_DEPTH) {
       return;
@@ -413,6 +460,13 @@ export const SkeinCustomization = {
       try {
         stat = await IOUtils.stat(path);
       } catch (e) {
+        continue;
+      }
+      // stat() follows links, so a linked folder would be walked and its
+      // files read as if they were in the skill. Any link, to a file or a
+      // folder, is listed as one (and refused), never followed.
+      if (await this._isLink(path)) {
+        out.push({ path, rel: relPath, size: 0, mtime: stat.lastModified, type: "link" });
         continue;
       }
       if (stat.type === "directory") {
@@ -1706,7 +1760,7 @@ export const SkeinCustomization = {
     // Stop the poller from seeing a half-written folder.
     this._busy = true;
     try {
-      await IOUtils.remove(PathUtils.join(this.dir, "skills"), { recursive: true, ignoreAbsent: true });
+      await this._removeTree(PathUtils.join(this.dir, "skills"));
       await IOUtils.remove(PathUtils.join(this.dir, "skein.json"), { ignoreAbsent: true });
       const write = async (rel, writer) => {
         if (rel.includes("..") || rel.startsWith("/") || rel.includes("\\")) {
