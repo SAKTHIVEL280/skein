@@ -1123,6 +1123,14 @@ export const SkeinFocus = {
       win.gInitialPages.push(EMPTY_URL);
     }
     const gBrowser = win.gBrowser;
+    // The empty row stands for "this new tab": clicking it opens the bar.
+    gBrowser.tabContainer.addEventListener("click", e => {
+      const tab = e.button === 0 && e.target.closest?.(".tabbrowser-tab[skein-empty][selected]");
+      if (tab && !e.target.closest(".tab-close-button")) {
+        e.stopPropagation();
+        this.showBar(win);
+      }
+    });
     gBrowser.tabContainer.addEventListener("TabClose", e => {
       if (e.target.hasAttribute("skein-empty")) {
         return;
@@ -1712,7 +1720,7 @@ export const SkeinFocus = {
     for (const [keys, label] of [
       ["Enter", "open"],
       [mac ? "⌥ Enter" : "Alt+Enter", "in a new tab"],
-      ["↑ ↓", "choose"],
+      ["→", "complete"],
       ["Esc", "close"],
     ]) {
       const hint = H("span", "skein-nta-hint");

@@ -3761,6 +3761,30 @@ tab-group[skein-space-hidden] {
       border-radius: 10px;
     }
   }
+
+  /* Bug report 2, 6.1: the bar looks the same empty and while typing. No
+   * result list (no recent or trending searches); inline autofill and Enter
+   * work as usual. Firefox widens and lowers an open bar (breakout-extend):
+   * here it keeps one size and place. */
+  :root[skein-newtab-mode] #urlbar:is([breakout-extend], [focused]) {
+    --urlbar-margin-inline: 0px !important;
+    margin-block-start: 0 !important;
+    margin-inline: 0 !important;
+
+    .urlbarView,
+    :is(#urlbar-searchmode-switcher, .searchmode-switcher) {
+      display: none !important;
+    }
+
+    .urlbar-input-container {
+      height: var(--urlbar-height) !important;
+      padding-block: 0 !important;
+    }
+
+    .urlbar-background {
+      inset: 0 !important;
+    }
+  }
 }
 
 #skein-newtab-actions {
@@ -3790,8 +3814,8 @@ tab-group[skein-space-hidden] {
 /* New tab: the page steps back further than for an ordinary edit. */
 @media -moz-pref("skein.ui.zen") {
   :root[skein-newtab-mode] #urlbar:is([breakout-extend], [focused])::before {
-    background: light-dark(rgba(246, 245, 250, 0.5), rgba(8, 8, 12, 0.5));
-    backdrop-filter: blur(6px) saturate(0.9);
+    background: light-dark(rgba(246, 245, 250, 0.66), rgba(8, 8, 12, 0.62));
+    backdrop-filter: blur(10px) saturate(0.85);
   }
 }
 

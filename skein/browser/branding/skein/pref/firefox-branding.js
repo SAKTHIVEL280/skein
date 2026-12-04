@@ -163,3 +163,14 @@ pref("skein.agentSkills.install", true);
 // Downloads: the toolbar button stays visible (with its progress
 // indicator), not only while a download runs.
 pref("browser.download.autohideButton", false);
+
+// Containers are part of spaces: Personal, Work, Banking and Shopping exist
+// from the start, and "Default" (no container) is always offered.
+pref("privacy.userContext.enabled", true);
+pref("privacy.userContext.ui.enabled", true);
+
+// No trending or recent searches in the address bar (bug report 2, 6.1).
+pref("browser.urlbar.trending.featureGate", false);
+pref("browser.urlbar.suggest.trending", false);
+pref("browser.urlbar.recentsearches.featureGate", false);
+pref("browser.urlbar.suggest.recentsearches", false);
