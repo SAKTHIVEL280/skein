@@ -130,6 +130,7 @@ class Socks5Probe(threading.Thread):
 
 C = 'const { SkeinCustomization: C } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinCustomization.sys.mjs");'
 SP = 'const { SkeinSpaces: SP } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");'
+SB_NEST = 'const { SkeinSidebar: SB } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSidebar.sys.mjs");'
 PV = 'const { SkeinPrivacy: PV } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinPrivacy.sys.mjs");'
 
 
@@ -1169,6 +1170,29 @@ def main():
         want = [["about:robots", "Home", True], ["about:license", "Home", True], ["about:logo", "Work", False], ["about:mozilla", "Work", False]]
         check("spaces survive quit and session restore", r["active"] == "Work" and r["tabs"] == want, str(r))
 
+    # ------------------------------------- nested folders survive a restart
+    prof = os.path.join(TMP, "profile-folders")
+    b = Browser(BINARY, prof, headless=not HEADED, env=env, prefs=prefs)
+    b.chrome(SB_NEST + """
+      const mk = (label, url) => { const t = gBrowser.addTrustedTab(url); return gBrowser.addTabGroup([t], { label }); };
+      const top = mk("Top", "about:license"), mid = mk("Mid", "about:logo"), low = mk("Low", "about:mozilla");
+      SB.setFolderParent(window, low, mid);
+      SB.setFolderParent(window, mid, top);
+    """)
+    time.sleep(3)
+    try:
+        b.cmd("Marionette:Quit", {"flags": ["eAttemptQuit"]})
+    except Exception:
+        pass
+    b.proc.wait(timeout=30)
+    with Browser(BINARY, prof, headless=not HEADED, env=env, prefs=prefs) as b:
+        time.sleep(5)
+        r = b.chrome(SB_NEST + """
+          const by = l => gBrowser.tabGroups.find(g => g.label === l);
+          return { groups: gBrowser.tabGroups.map(g => [g.label, SB.folderParent(window, g)?.label || null, Number(g.getAttribute("skein-folder-depth") || 0)]) };
+        """)
+        check("folders (4.5): nested folders survive quit and session restore", r["groups"] == [["Top", None, 0], ["Mid", "Top", 1], ["Low", "Mid", 2]], str(r))
+
 
     # ------------------------------------------------- first-run tour (12.5)
     prof_w = os.path.join(TMP, "profile-welcome")
@@ -1801,6 +1825,92 @@ def main():
         """)
         check("folders (4.5): New folder (Ctrl+Alt+F) puts the tab in a folder and asks its name; double-click renames", r["created"] and r["panel"] == "open" and r["rename"] == "open" and r["added"], str(r))
         check("folders (4.5): a folder is a full row with a folder icon in its colour, closed while collapsed", r["icon"] and r["fullRow"] and r["closedIcon"], str(r))
+        r = b.chrome_async(SB_NEST + """
+          const [resolve] = arguments;
+          const wait = ms => new Promise(res => setTimeout(res, ms));
+          (async () => {
+            const out = {};
+            try {
+              const mk = (label, color) => { const t = gBrowser.addTrustedTab("about:robots"); return gBrowser.addTabGroup([t], { label, color }); };
+              const work = mk("N-Work", "blue"), research = mk("N-Research", "green"), papers = mk("N-Papers", "orange"), misc = mk("N-Misc", "red");
+              await wait(300);
+              const depth = g => Number(g.getAttribute("skein-folder-depth") || 0);
+              const order = () => [...gBrowser.tabContainer.arrowScrollbox.children].filter(e => e.localName === "tab-group" && e.label.startsWith("N-")).map(g => g.label.slice(2));
+              const x = g => Math.round(g.querySelector(".tab-group-label").getBoundingClientRect().left);
+              // From the folder panel: Move into folder, then New subfolder.
+              gBrowser.tabGroupMenu.openEditModal(research);
+              await wait(500);
+              document.getElementById("skeinFolder_moveInto").doCommand();
+              await wait(300);
+              const menu = document.getElementById("skein-folder-move-menu");
+              out.choices = [...menu.children].map(i => i.label.trim()).filter(l => l.startsWith("N-"));
+              [...menu.children].find(i => i.label.includes("N-Work")).doCommand();
+              menu.hidePopup();
+              await wait(300);
+              out.panelClosed = gBrowser.tabGroupMenu.panel.state === "closed";
+              out.intoWork = SB.folderParent(window, research) === work;
+              out.nestPapers = SB.setFolderParent(window, papers, research);
+              await wait(200);
+              out.order = order();
+              out.depths = [work, research, papers].map(depth);
+              out.steps = [x(research) - x(work), x(papers) - x(research)];
+              out.cycleRefused = !SB.setFolderParent(window, work, papers);
+              gBrowser.tabGroupMenu.openEditModal(papers);
+              await wait(500);
+              document.getElementById("skeinFolder_newSubfolder").doCommand();
+              await wait(800);
+              const sub = gBrowser.selectedTab.group;
+              out.subInPapers = !!sub && SB.folderParent(window, sub) === papers && depth(sub) === 3;
+              gBrowser.tabGroupMenu.panel.hidePopup();
+              await wait(300);
+              sub.label = "N-Sub";
+              out.depthCap = !SB.setFolderParent(window, misc, sub);
+              // Collapsing a folder hides everything inside it.
+              work.collapsed = true;
+              await wait(300);
+              out.collapsedHides = [research, papers].every(g => getComputedStyle(g.querySelector(".tab-group-label-container")).display === "none" || g.hasAttribute("skein-folder-hidden"));
+              work.collapsed = false;
+              await wait(300);
+              out.expandedShows = [research, papers].every(g => !g.hasAttribute("skein-folder-hidden"));
+              // Moving a folder brings its subfolders along.
+              gBrowser.moveTabAfter(work, misc);
+              await wait(300);
+              out.movedTogether = order().join() === "Misc,Work,Research,Papers,Sub";
+              // A folder dropped between a folder and its first subfolder joins it; dropped among top-level tabs it leaves.
+              gBrowser.moveTabBefore(misc, research);
+              await wait(300);
+              out.landedIn = SB.folderParent(window, misc) === work;
+              const loose = [gBrowser.addTrustedTab("about:license"), gBrowser.addTrustedTab("about:license")];
+              await wait(200);
+              gBrowser.moveTabBefore(misc, loose[1]);
+              await wait(300);
+              out.landedOut = SB.folderParent(window, misc) === null;
+              // Dragged to just after a block, the pointer's indent picks the level.
+              const lx = g => g.querySelector(".tab-group-label-container").getBoundingClientRect().left;
+              window._skeinFolderDrag = { x: lx(research) + 20, t: Date.now() };
+              gBrowser.moveTabAfter(misc, sub);
+              await wait(300);
+              out.dragDeep = SB.folderParent(window, misc) === research;
+              // Same spot (after Sub's block), pointer at the top level's indent.
+              window._skeinFolderDrag = { x: lx(work) + 2, t: Date.now() };
+              SB._folderLanded(window, misc);
+              await wait(300);
+              out.dragTop = SB.folderParent(window, misc) === null;
+              window._skeinFolderDrag = null;
+              loose.forEach(t => gBrowser.removeTab(t));
+              // Removing a folder moves its subfolders up a level.
+              gBrowser.removeTabGroup(research);
+              await wait(400);
+              out.promoted = SB.folderParent(window, papers) === work && depth(papers) === 1;
+              out.saved = JSON.parse(SessionStore.getCustomWindowValue(window, "skein-folder-parents") || "{}")[papers.id] === work.id;
+            } catch (e) { out.error = String(e) + e.stack; }
+            for (const g of [...gBrowser.tabGroups].filter(g => g.label.startsWith("N-"))) gBrowser.removeTabGroup(g);
+            await wait(300);
+            resolve(out);
+          })();
+        """)
+        check("folders (4.5): folders nest from the folder menu (Move into folder, New subfolder), each level steps in, no cycles, at most 4 deep", r.get("intoWork") and r["panelClosed"] and "N-Work" in r["choices"] and r["nestPapers"] and r["order"] == ["Work", "Research", "Papers", "Misc"] and r["depths"] == [0, 1, 2] and r["steps"] == [14, 14] and r["cycleRefused"] and r["subInPapers"] and r["depthCap"], str(r))
+        check("folders (4.5): collapsing hides subfolders; a moved folder takes its subfolders; where a folder lands decides its parent; removing one lifts its subfolders; saved with the session", r.get("collapsedHides") and r["expandedShows"] and r["movedTogether"] and r["landedIn"] and r["landedOut"] and r["dragDeep"] and r["dragTop"] and r["promoted"] and r["saved"], str(r))
 
         # ------------------------------------- private window (bug report 2, 6.3)
         r = b.chrome_async("""

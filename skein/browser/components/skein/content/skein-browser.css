@@ -216,6 +216,17 @@ tab-group[skein-space-hidden] {
   display: none;
 }
 
+/* Nested folders (SkeinSidebar): a subfolder of a collapsed folder is out of
+ * sight; in the full sidebar each level steps in. */
+tab-group[skein-folder-hidden] {
+  display: none !important;
+}
+
+/* tab-group is display: contents, so its rows carry the step. */
+#tabbrowser-tabs[orient="vertical"][expanded] tab-group[skein-folder-depth] > :is(.tab-group-label-container, .tabbrowser-tab, tab-split-view-wrapper, .tab-group-overflow-count-container) {
+  margin-inline-start: calc(var(--space-medium) + var(--skein-folder-depth, 0) * 14px) !important;
+}
+
 /* Layout: navigation toolbox at the bottom of the window */
 
 @media -moz-pref("skein.layout.toolbar.position", "bottom") {

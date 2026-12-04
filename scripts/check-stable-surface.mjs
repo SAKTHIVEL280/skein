@@ -37,6 +37,14 @@ for (const [token, { maps }] of Object.entries(TOKENS)) {
 }
 
 function selectorExists(selector) {
+  // A descendant selector exists when each of its parts does.
+  if (/\s/.test(selector.trim())) {
+    return selector.trim().split(/\s+/).every(selectorExists);
+  }
+  // An element name (tab-group, sidebar-main) is a custom element upstream.
+  if (/^[a-z]/.test(selector)) {
+    return found(`customElements.define("${selector}"`) || found(`<${selector}`);
+  }
   const name = selector.slice(1);
   // Skein's own interface is built by Skein's own code.
   if (name.startsWith("skein-")) {

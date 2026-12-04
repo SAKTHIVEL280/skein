@@ -124,6 +124,7 @@ export const REGIONS = [
   { selector: ".tabbrowser-tab", kind: "normal", description: "One tab. States: [selected], [pinned], [multiselected], :hover." },
   { selector: ".tab-background", kind: "normal", description: "The painted body of a tab." },
   { selector: ".tab-label", kind: "normal", description: "Tab title text." },
+  { selector: "tab-group .tab-group-label", kind: "normal", description: "A folder's name row. The folder is a tab-group element (display: contents, so style its .tab-group-label-container and tabs, not the group). States on tab-group: [collapsed], [skein-folder-depth] (a subfolder; the level, 1 to 3, is also in --skein-folder-depth), [skein-folder-parent] (has subfolders), [skein-folder-hidden] (inside a collapsed folder, out of sight)." },
   { selector: ".tab-icon-image", kind: "normal", description: "Tab favicon." },
   { selector: ".tab-close-button", kind: "normal", description: "Close button inside a tab." },
   { selector: "#tabs-newtab-button", kind: "normal", description: "New-tab button at the end of the tab list." },

@@ -20,11 +20,14 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SkeinSpaces: "moz-src:///browser/components/skein/SkeinSpaces.sys.mjs",
+  SessionStore: "resource:///modules/sessionstore/SessionStore.sys.mjs",
 });
 
 const NS = "http://www.w3.org/1999/xhtml";
 const TAB_DROP_TYPE = "application/x-moz-tabbrowser-tab";
 const PREF_STRIP = "skein.ui.horizontalStrip";
+const FOLDER_KEY = "skein-folder-parents";
+const MAX_FOLDER_DEPTH = 4;
 const MIN_W = 180;
 const MAX_W = 520;
 
@@ -61,7 +64,314 @@ export const SkeinSidebar = {
     return gBrowser.addTabGroup(tabs, { insertBefore: tabs[0], isUserTriggered: true });
   },
 
+  /* ----------------------------------------------------- nested folders */
+
+  /*
+   * Firefox's tab groups cannot contain groups, so nesting is Skein's own
+   * layer on top: each folder may name a parent folder (saved with the
+   * window's session), a subfolder is kept right after its parent's tabs and
+   * indented one step per level, and collapsing a folder hides its
+   * subfolders. Moving a folder with the mouse places it by where it lands:
+   * among a folder's subfolders it becomes one, among top-level tabs it
+   * leaves its parent.
+   */
+
+  _folderState(win) {
+    if (!win._skeinFolders) {
+      let parents = {};
+      try {
+        parents = JSON.parse(lazy.SessionStore.getCustomWindowValue(win, FOLDER_KEY) || "{}") || {};
+      } catch (e) {}
+      win._skeinFolders = { parents, busy: false, queued: false };
+    }
+    return win._skeinFolders;
+  },
+
+  _saveFolders(win) {
+    const { parents } = this._folderState(win);
+    try {
+      lazy.SessionStore.setCustomWindowValue(win, FOLDER_KEY, JSON.stringify(parents));
+    } catch (e) {}
+  },
+
+  /** The folder a folder sits in, or null. */
+  folderParent(win, group) {
+    const id = this._folderState(win).parents[group?.id];
+    const parent = id ? win.gBrowser.getTabGroupById(id) : null;
+    return parent && parent !== group && parent.isConnected ? parent : null;
+  },
+
+  _folderAncestors(win, group) {
+    const out = [];
+    for (let p = this.folderParent(win, group); p && !out.includes(p); p = this.folderParent(win, p)) {
+      out.push(p);
+    }
+    return out;
+  },
+
+  _folderChildren(win, group) {
+    return (win.gBrowser.tabGroups || []).filter(g => this.folderParent(win, g) === group);
+  },
+
+  _folderHeight(win, group) {
+    const kids = this._folderChildren(win, group);
+    return 1 + (kids.length ? Math.max(...kids.map(k => this._folderHeight(win, k))) : 0);
+  },
+
+  /** Whether `group` may be put inside `parent` (null: top level). */
+  canNestFolder(win, group, parent) {
+    if (!parent) {
+      return true;
+    }
+    if (parent === group || this._folderAncestors(win, parent).includes(group)) {
+      return false;
+    }
+    return this._folderAncestors(win, parent).length + 1 + this._folderHeight(win, group) <= MAX_FOLDER_DEPTH;
+  },
+
+  setFolderParent(win, group, parent) {
+    if (!group?.id || !this.canNestFolder(win, group, parent)) {
+      return false;
+    }
+    const { parents } = this._folderState(win);
+    if (parent) {
+      parents[group.id] = parent.id;
+      if (parent.collapsed) {
+        parent.collapsed = false;
+      }
+    } else {
+      delete parents[group.id];
+    }
+    this._saveFolders(win);
+    this._layoutFolders(win);
+    return true;
+  },
+
+  /** A new folder inside `parent`, with a new tab, asking for its name. */
+  newSubfolder(win, parent) {
+    if (!parent || !this.canNestFolder(win, { id: "" }, parent)) {
+      return null;
+    }
+    const gBrowser = win.gBrowser;
+    const tab = gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, { userContextId: lazy.SkeinSpaces.containerForNewTab?.(win) || 0 });
+    gBrowser.selectedTab = tab;
+    const group = gBrowser.addTabGroup([tab], { insertBefore: tab, isUserTriggered: true });
+    this._folderState(win).parents[group.id] = parent.id;
+    parent.collapsed = false;
+    this._saveFolders(win);
+    this._layoutFolders(win);
+    return group;
+  },
+
+  _folderItems(win) {
+    return [...win.gBrowser.tabContainer.arrowScrollbox.children].filter(e => e.localName === "tab-group" || (win.gBrowser.isTab(e) && !e.pinned));
+  },
+
+  /** Keep each subfolder right after its parent; set depth and visibility. */
+  _layoutFolders(win) {
+    const st = this._folderState(win);
+    if (st.busy) {
+      return;
+    }
+    st.busy = true;
+    const gBrowser = win.gBrowser;
+    try {
+      const groups = gBrowser.tabGroups || [];
+      const place = parent => {
+        let anchor = parent;
+        const kids = this._folderItems(win).filter(e => e.localName === "tab-group" && this.folderParent(win, e) === parent);
+        for (const kid of kids) {
+          if (anchor.nextElementSibling !== kid) {
+            gBrowser.moveTabAfter(kid, anchor);
+          }
+          anchor = place(kid);
+        }
+        return anchor;
+      };
+      for (const g of groups.filter(g => !this.folderParent(win, g))) {
+        place(g);
+      }
+      const selected = gBrowser.selectedTab;
+      for (const g of gBrowser.tabGroups || []) {
+        const ancestors = this._folderAncestors(win, g);
+        if (ancestors.length) {
+          g.setAttribute("skein-folder-depth", ancestors.length);
+          g.style.setProperty("--skein-folder-depth", ancestors.length);
+        } else {
+          g.removeAttribute("skein-folder-depth");
+          g.style.removeProperty("--skein-folder-depth");
+        }
+        const hidden = ancestors.some(a => a.collapsed) && !g.tabs.includes(selected);
+        g.toggleAttribute("skein-folder-hidden", hidden);
+        g.toggleAttribute("skein-folder-parent", this._folderChildren(win, g).length > 0);
+      }
+    } finally {
+      st.busy = false;
+    }
+  },
+
+  _queueFolderLayout(win) {
+    const st = this._folderState(win);
+    if (st.queued) {
+      return;
+    }
+    st.queued = true;
+    win.setTimeout(() => {
+      st.queued = false;
+      this._layoutFolders(win);
+    }, 0);
+  },
+
+  /** A folder moved by the user: its parent follows where it landed. */
+  _folderLanded(win, group) {
+    const st = this._folderState(win);
+    if (st.busy || !group.isConnected) {
+      return;
+    }
+    const mine = new Set([group]);
+    const collect = g => this._folderChildren(win, g).forEach(k => (mine.add(k), collect(k)));
+    collect(group);
+    const items = this._folderItems(win).filter(e => e === group || !mine.has(e));
+    const i = items.indexOf(group);
+    const prev = items[i - 1];
+    const next = items[i + 1];
+    const old = this.folderParent(win, group);
+    let parent = null;
+    if (next?.localName === "tab-group" && this.folderParent(win, next)) {
+      parent = this.folderParent(win, next);
+    } else if (prev?.localName === "tab-group") {
+      // Right after a folder's block: that folder's level, or any level above
+      // it. A drag picks the deepest level whose indent the pointer reached
+      // (as in Zen); a move without a drag keeps the folder where it was.
+      const levels = [prev, ...this._folderAncestors(win, prev)].slice(1);
+      const drag = win._skeinFolderDrag;
+      if (drag && Date.now() - drag.t < 1500) {
+        const left = g => g.querySelector(".tab-group-label-container")?.getBoundingClientRect().left ?? 0;
+        const rtl = win.document.dir === "rtl";
+        parent = levels.find(a => (rtl ? left(a) - drag.x : drag.x - left(a)) >= 14) || null;
+      } else if (old && levels.includes(old)) {
+        parent = old;
+      }
+    }
+    if (parent !== old && !this.setFolderParent(win, group, parent)) {
+      this._layoutFolders(win);
+    }
+  },
+
+  /** Folder actions in Firefox's folder panel (right-click a folder). */
+  _initFolderMenu(win) {
+    const doc = win.document;
+    const menu = win.gBrowser.tabGroupMenu;
+    const panel = menu?.panel;
+    const actions = panel?.querySelector(".tab-group-edit-actions");
+    if (!actions || doc.getElementById("skeinFolder_newSubfolder")) {
+      return;
+    }
+    const button = (id, label, fn) => {
+      const b = doc.createXULElement("toolbarbutton");
+      b.id = id;
+      b.className = "subviewbutton";
+      b.setAttribute("tabindex", "0");
+      b.setAttribute("label", label);
+      b.addEventListener("command", fn);
+      return b;
+    };
+    const popup = doc.createXULElement("menupopup");
+    popup.id = "skein-folder-move-menu";
+    doc.getElementById("mainPopupSet").append(popup);
+    const sub = button("skeinFolder_newSubfolder", "New subfolder", () => {
+      const parent = menu.activeGroup;
+      menu.close();
+      this.newSubfolder(win, parent);
+    });
+    const into = button("skeinFolder_moveInto", "Move into folder", () => {
+      const group = menu.activeGroup;
+      popup.replaceChildren();
+      for (const g of win.gBrowser.tabGroups) {
+        if (g === group || g.hasAttribute("skein-space-hidden") || !this.canNestFolder(win, group, g) || this.folderParent(win, group) === g) {
+          continue;
+        }
+        const item = doc.createXULElement("menuitem");
+        item.setAttribute("label", "\u2003".repeat(this._folderAncestors(win, g).length) + (g.label || "Unnamed folder"));
+        item.addEventListener("command", () => {
+          menu.close();
+          this.setFolderParent(win, group, g);
+        });
+        popup.append(item);
+      }
+      popup.openPopup(into, "after_start");
+    });
+    const out = button("skeinFolder_moveOut", "Move out of folder", () => {
+      const group = menu.activeGroup;
+      menu.close();
+      this.setFolderParent(win, group, this.folderParent(win, this.folderParent(win, group)));
+    });
+    actions.querySelector("#tabGroupEditor_addNewTabInGroup")?.after(sub, into, out);
+    panel.addEventListener("popupshowing", e => {
+      if (e.target !== panel) {
+        return;
+      }
+      const group = menu.activeGroup;
+      if (!group) {
+        return;
+      }
+      sub.disabled = !this.canNestFolder(win, { id: "" }, group);
+      into.disabled = !win.gBrowser.tabGroups.some(g => g !== group && !g.hasAttribute("skein-space-hidden") && this.canNestFolder(win, group, g) && this.folderParent(win, group) !== g);
+      out.hidden = !this.folderParent(win, group);
+    });
+  },
+
   _initFolders(win) {
+    const relayout = () => this._queueFolderLayout(win);
+    for (const type of ["TabGroupCreate", "TabGroupRemoved", "TabGroupCollapse", "TabGroupExpand", "TabGrouped", "TabUngrouped", "TabSelect", "TabMove", "TabOpen", "SSWindowRestored", "SkeinSpaceChanged"]) {
+      win.addEventListener(type, relayout);
+    }
+    win.addEventListener("SSWindowRestored", () => {
+      win._skeinFolders = null;
+      relayout();
+    });
+    win.addEventListener("TabGroupRemoved", e => {
+      // Its subfolders move up a level.
+      const gone = e.target;
+      const st = this._folderState(win);
+      const up = st.parents[gone.id];
+      let changed = false;
+      for (const [id, pid] of Object.entries(st.parents)) {
+        if (pid === gone.id) {
+          if (up) {
+            st.parents[id] = up;
+          } else {
+            delete st.parents[id];
+          }
+          changed = true;
+        }
+      }
+      delete st.parents[gone.id];
+      if (changed) {
+        this._saveFolders(win);
+      }
+    });
+    // Synchronous: the move is done, and the layout queued by its TabMove
+    // events must not reshuffle before the landing place is read.
+    win.addEventListener("TabGroupMoved", e => this._folderLanded(win, e.target));
+    win.gBrowser.tabContainer.addEventListener(
+      "dragover",
+      e => {
+        const dragged = e.dataTransfer?.mozGetDataAt(TAB_DROP_TYPE, 0);
+        if (dragged?.classList?.contains("tab-group-label")) {
+          win._skeinFolderDrag = { x: e.clientX, t: Date.now() };
+        }
+      },
+      true
+    );
+    win.setTimeout(() => {
+      try {
+        this._initFolderMenu(win);
+      } catch (e) {
+        console.error("Skein: folder menu", e);
+      }
+      this._layoutFolders(win);
+    }, 0);
     win.gBrowser.tabContainer.addEventListener(
       "dblclick",
       e => {
