@@ -167,6 +167,33 @@ export const SkeinFocus = {
     // follows the compact setting, not whatever the session saved.
     win.setTimeout(() => this._syncLauncher(win), 0);
     this._placeDownloads(win);
+    this._initOverflow(win);
+  },
+
+  /**
+   * Firefox parks Firefox View and List all tabs in the overflow menu at
+   * startup; Skein hides both, so the overflow button only shows when it
+   * holds something you can see (skein-overflow on #nav-bar).
+   */
+  _initOverflow(win) {
+    const hiddenHere = new Set(["firefox-view-button", "alltabs-button", "reset-pbm-toolbar-button", "vertical-spacer"]);
+    const sync = () => {
+      const list = win.document.getElementById("widget-overflow-list");
+      const navBar = win.document.getElementById("nav-bar");
+      const real = !!list && [...list.children].some(c => !hiddenHere.has(c.id) && !c.id.startsWith("customizableui-special-") && !c.hidden);
+      navBar?.toggleAttribute("skein-overflow", real && navBar.hasAttribute("overflowing"));
+    };
+    const listener = {
+      onWidgetOverflow: (node, container) => container.documentGlobal === win && win.setTimeout(sync, 0),
+      onWidgetUnderflow: (node, container) => container.documentGlobal === win && win.setTimeout(sync, 0),
+    };
+    win.CustomizableUI.addListener(listener);
+    win.addEventListener("unload", () => win.CustomizableUI.removeListener(listener), { once: true });
+    const navBar = win.document.getElementById("nav-bar");
+    if (navBar) {
+      new win.MutationObserver(sync).observe(navBar, { attributes: true, attributeFilter: ["overflowing"] });
+    }
+    sync();
   },
 
   _syncLauncher(win) {
@@ -1268,6 +1295,8 @@ export const SkeinFocus = {
         this.toggleSplit(win);
       } else if (e.code === "KeyN" && Services.prefs.getBoolPref(PREF_NOTES, true)) {
         win.SkeinNotesPanel?.toggle();
+      } else if (e.code === "KeyF" && Services.prefs.getBoolPref("browser.tabs.groups.enabled", false)) {
+        ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSidebar.sys.mjs").SkeinSidebar.newFolder(win);
       } else {
         return;
       }
@@ -1482,6 +1511,7 @@ export const SkeinFocus = {
             ["Compact sidebar (icons only)", ["accel", "alt", "C"]],
             ["Show sidebar on hover", ["accel", "alt", "B"]],
             ["Split view", ["accel", "alt", "V"]],
+            ["New folder", ["accel", "alt", "F"]],
             notes && ["Notes and tasks", ["accel", "alt", "N"]],
             glance && ["Preview a link (Glance)", ["alt", "Click"]],
             ["Keyboard shortcuts", ["accel", "alt", "K"]],

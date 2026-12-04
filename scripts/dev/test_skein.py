@@ -1487,6 +1487,46 @@ def main():
         check("compact (12.8): Essentials fold into the grid button; its panel lists them and selects one", r["button"] and r["tilesHidden"] and r["panel"] and r["selects"], str(r))
         check("horizontal (2, 12.8): no hover top bar; the sidebar button opens the strip with the Essentials button", r["strip"] and r["noTopbar"], str(r))
 
+        # ------------------------------------------- folders (bug report 2, 4.5)
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          (async () => {
+            const { SkeinSidebar } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSidebar.sys.mjs");
+            const t = gBrowser.addTrustedTab("about:robots");
+            gBrowser.selectedTab = t;
+            await wait(200);
+            // Ctrl+Alt+F: the current tab goes into a new folder; the name and colour panel opens.
+            window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", key: "f", ctrlKey: true, altKey: true, bubbles: true }));
+            await wait(600);
+            const group = t.group;
+            const out = { created: !!group, panel: gBrowser.tabGroupMenu.panel.state };
+            gBrowser.tabGroupMenu.panel.hidePopup();
+            await wait(300);
+            group.label = "Research";
+            const label = group.querySelector(".tab-group-label");
+            out.icon = getComputedStyle(label).backgroundImage.includes("folder-open.svg");
+            out.fullRow = Math.round(label.getBoundingClientRect().width) >= 200;
+            group.collapsed = true;
+            out.closedIcon = getComputedStyle(label).backgroundImage.includes("folder.svg") && !getComputedStyle(label).backgroundImage.includes("folder-open");
+            group.collapsed = false;
+            label.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, button: 0 }));
+            await wait(600);
+            out.rename = gBrowser.tabGroupMenu.panel.state;
+            gBrowser.tabGroupMenu.panel.hidePopup();
+            await wait(300);
+            // Another tab dragged in: Firefox's own move into a group.
+            const u = gBrowser.addTrustedTab("about:mozilla");
+            gBrowser.moveTabToExistingGroup ? gBrowser.moveTabToExistingGroup(u, group) : group.addTabs([u]);
+            out.added = u.group === group;
+            gBrowser.removeTabGroup(group);
+            await wait(300);
+            resolve(out);
+          })();
+        """)
+        check("folders (4.5): New folder (Ctrl+Alt+F) puts the tab in a folder and asks its name; double-click renames", r["created"] and r["panel"] == "open" and r["rename"] == "open" and r["added"], str(r))
+        check("folders (4.5): a folder is a full row with a folder icon in its colour, closed while collapsed", r["icon"] and r["fullRow"] and r["closedIcon"], str(r))
+
         # ------------------------------------- private window (bug report 2, 6.3)
         r = b.chrome_async("""
           const [resolve] = arguments;

@@ -42,6 +42,39 @@ export const SkeinSidebar = {
     this._initDropZones(win);
     this._initStrip(win);
     this._initResizer(win);
+    this._initFolders(win);
+  },
+
+  /**
+   * Folders are Firefox tab groups (bug report 2, 4.5). New folder puts the
+   * current tab (or the selected tabs, or a new tab) in one and asks for its
+   * name and colour; double-clicking a folder's name renames it.
+   */
+  newFolder(win) {
+    const gBrowser = win.gBrowser;
+    const usable = t => t && !t.pinned && !t.group && !t.closing && !t.hasAttribute("skein-empty") && !t.hasAttribute("skein-glance");
+    let tabs = gBrowser.selectedTabs.filter(usable);
+    if (!tabs.length) {
+      tabs = [gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL)];
+      gBrowser.selectedTab = tabs[0];
+    }
+    return gBrowser.addTabGroup(tabs, { insertBefore: tabs[0], isUserTriggered: true });
+  },
+
+  _initFolders(win) {
+    win.gBrowser.tabContainer.addEventListener(
+      "dblclick",
+      e => {
+        const label = e.target.closest?.(".tab-group-label");
+        const group = label?.closest("tab-group");
+        if (group && e.button === 0) {
+          e.stopPropagation();
+          e.preventDefault();
+          win.gBrowser.tabGroupMenu.openEditModal(group);
+        }
+      },
+      true
+    );
   },
 
   /** Essentials of the window's active space, in order. */

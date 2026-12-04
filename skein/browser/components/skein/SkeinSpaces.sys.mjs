@@ -1101,6 +1101,9 @@ export const SkeinSpaces = {
       item("skein-more-edit-space", `Edit “${this.activeSpace(win).name}”…`, ICON_BASE + "palette.svg", () => this.openEditor(win, this.activeSpace(win).id));
       item("skein-more-new-space", "New space…", "chrome://global/skin/icons/plus.svg", () => this.promptNewSpace(win));
     }
+    if (Services.prefs.getBoolPref("browser.tabs.groups.enabled", false)) {
+      item("skein-more-new-folder", "New folder", ICON_BASE + "folder-plus.svg", () => ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSidebar.sys.mjs").SkeinSidebar.newFolder(win), { accel: "Ctrl+Alt+F" });
+    }
     sep();
     item("skein-more-settings", "Skein settings", "chrome://global/skin/icons/settings.svg", () => win.switchToTabHavingURI("about:skein", true));
     popup.addEventListener("popuphidden", event => {

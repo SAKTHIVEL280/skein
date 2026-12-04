@@ -404,9 +404,23 @@ tab-group[skein-space-hidden] {
     display: none;
   }
 
-  /* Buttons that do not fit wait behind the overflow button, never hidden. */
-  #nav-bar:not([overflowing]) #nav-bar-overflow-button {
-    display: none;
+  /* Buttons that do not fit wait behind the overflow button, never hidden.
+   * Firefox never moves the buttons before the address field there, so when
+   * it shows, every button in the row takes exactly the 32px token. */
+  #nav-bar:not([skein-overflow]) #nav-bar-overflow-button {
+    display: none !important;
+  }
+
+  #nav-bar[skein-overflow] {
+    #nav-bar-customization-target > .toolbarbutton-1,
+    #nav-bar-overflow-button,
+    #PanelUI-menu-button {
+      padding-inline: 0 !important;
+    }
+
+    #PanelUI-button {
+      margin-inline-end: 4px !important;
+    }
   }
 
   /* The address field: its own row under the buttons, edge to edge. */
@@ -2164,25 +2178,31 @@ tab-group[skein-space-hidden] {
 
 
 @media -moz-pref("skein.ui.zen") {
-  /* Folders (tab groups): a quiet label with a colour dot instead of a
-   * filled pill, and a thin guide line. */
+  /* Folders (tab groups): a folder icon in the folder's colour (open while
+   * expanded) and its name, on the same row grid as tabs, and a thin guide
+   * line along the tabs inside. */
   #tabbrowser-tabs[orient="vertical"][expanded] tab-group {
     .tab-group-label-container {
-      padding-inline: 6px 4px;
+      padding-inline: 0;
     }
 
     .tab-group-label {
+      align-self: stretch;
       max-width: none;
+      min-height: var(--skein-row-h);
       margin: 0;
-      padding-inline: 22px 8px;
-      border-radius: 8px;
+      padding-inline: var(--skein-text-inset, 36px) 8px;
+      border-radius: var(--skein-row-r);
       text-align: start;
-      font-size: 12px;
+      align-content: center;
+      font-size: inherit;
       font-weight: 600;
       color: inherit !important;
       opacity: 0.75;
       outline: none !important;
-      background: radial-gradient(circle at 10px 50%, light-dark(var(--tab-group-color), var(--tab-group-color-invert)) 0 4px, transparent 4.5px) !important;
+      background: url("chrome://browser/content/skein/icons/folder-open.svg") no-repeat var(--skein-icon-inset, 10px) 50% / var(--skein-icon, 16px) !important;
+      -moz-context-properties: fill;
+      fill: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
       transition: opacity 120ms ease, background-color 120ms ease;
 
       &:hover {
@@ -2193,10 +2213,61 @@ tab-group[skein-space-hidden] {
 
     &[collapsed] .tab-group-label {
       opacity: 0.6;
+      background-image: url("chrome://browser/content/skein/icons/folder.svg") !important;
     }
 
     --tab-group-line-thickness: 2px;
     --tab-group-line-color: color-mix(in srgb, light-dark(var(--tab-group-color), var(--tab-group-color-invert)) 60%, transparent);
+  }
+
+  /* A tab dragged over a folder's name drops into the folder. */
+  tab-group .tab-group-label[dragover-groupTarget] {
+    background-color: color-mix(in srgb, light-dark(var(--tab-group-color), var(--tab-group-color-invert)) 22%, transparent) !important;
+    opacity: 1 !important;
+  }
+
+  /* Compact strip and horizontal tabs: the same folder icon in the folder's
+   * colour (closed while collapsed). */
+  #tabbrowser-tabs:is([orient="horizontal"], [orient="vertical"]:not([expanded])) tab-group {
+    .tab-group-label {
+      color: inherit !important;
+      outline: none !important;
+      background: url("chrome://browser/content/skein/icons/folder-open.svg") no-repeat 8px 50% / var(--skein-icon, 16px) !important;
+      -moz-context-properties: fill;
+      fill: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+      opacity: 0.85;
+      transition: opacity 120ms ease, background-color 120ms ease;
+
+      &:hover {
+        opacity: 1;
+        background-color: var(--skein-row-hover) !important;
+      }
+    }
+
+    &[collapsed] .tab-group-label {
+      background-image: url("chrome://browser/content/skein/icons/folder.svg") !important;
+    }
+  }
+
+  #tabbrowser-tabs[orient="horizontal"] tab-group .tab-group-label {
+    padding-inline: 30px 10px;
+    border-radius: var(--skein-btn-r, 8px);
+  }
+
+  #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-group :is(.tab-group-label-container, .tab-group-label-hover-highlight) {
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+    align-items: center;
+  }
+
+  #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-group .tab-group-label {
+    margin-inline: 0 !important;
+    width: var(--skein-btn) !important;
+    max-width: none !important;
+    height: var(--skein-btn) !important;
+    color: transparent !important;
+    background-position: center !important;
+    border-radius: var(--skein-btn-r, 8px);
   }
 
   /* Split view: the active pane gets a faint ring, not a 2px focus outline. */
