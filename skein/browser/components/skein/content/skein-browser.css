@@ -2920,6 +2920,22 @@ tab-group[skein-space-hidden] {
     }
   }
 
+  /* The page card's shadow falls on the sidebar beside the bar; when the
+   * bar is out, that strip read as a seam between bar and sidebar. This
+   * paints the frame over it, aligned with the bar's own paint. */
+  .skein-topbar-bleed {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: min(12px, var(--skein-card-x, 0px));
+    background: inherit;
+    background-size: 100vw 100vh;
+    background-repeat: no-repeat;
+    background-position: calc(min(12px, var(--skein-card-x, 0px)) - var(--skein-topbar-x, var(--skein-card-x, 0px))) 0;
+    pointer-events: none;
+  }
+
   .skein-topbar-drag {
     flex: 1;
     align-self: stretch;
@@ -3015,6 +3031,14 @@ tab-group[skein-space-hidden] {
 
   .skein-topbar-fillet.end {
     right: 0;
+  }
+
+  /* Mirrored: the sidebar, and the card's shadow strip, are on the right. */
+  .skein-topbar-bleed {
+    right: auto;
+    left: 100%;
+    width: min(12px, var(--skein-card-end-gap));
+    background-position: calc(var(--skein-card-end-gap) - 100vw) 0;
   }
 }
 

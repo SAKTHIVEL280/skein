@@ -1062,6 +1062,11 @@ export const SkeinFocus = {
       fillet.className = `skein-topbar-fillet ${side}`;
       bar.append(fillet);
     }
+    // Paints over the page card's shadow beside the bar, so the bar and the
+    // sidebar read as one surface (bug report 2, 1.1).
+    const bleed = H("span");
+    bleed.className = "skein-topbar-bleed";
+    bar.append(bleed);
     const add = (cls, label, fn) => {
       const b = H("button");
       b.className = cls;

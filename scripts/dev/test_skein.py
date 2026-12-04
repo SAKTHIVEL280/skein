@@ -803,6 +803,9 @@ def main():
                 // Compact: the sidebar is tucked away, so the bar reaches the right edge on either side.
                 const right = innerWidth;
                 out.barOnCard = (end ? r.left <= 1 : Math.abs(r.left - card.left) <= 1) && Math.abs(r.right - right) <= 12;
+                // 1.1: the strip of card shadow beside the bar is painted over, so bar and sidebar read as one.
+                const bl = bar.querySelector(".skein-topbar-bleed")?.getBoundingClientRect();
+                out.noSeam = !!bl && (end ? Math.abs(bl.left - r.right) <= 1 : Math.abs(bl.right - r.left) <= 1) && bl.width >= Math.min(8, end ? innerWidth - r.right : r.left) && Math.abs(bl.height - r.height) <= 1;
                 out.buttonsAtEdge = Math.abs(bar.querySelector(".skein-win-close").getBoundingClientRect().right - right) <= 14;
                 out.geometry = [r.left, r.right, card.left, right, end, held];
                 out.barUnderSidebar = Number(getComputedStyle(bar).zIndex) < Number(getComputedStyle(document.getElementById("sidebar-container")).zIndex);
@@ -822,6 +825,7 @@ def main():
         """)
         check("show on hover: a menu opened from the sidebar keeps it out until the menu closes", h["popup"] and h["held"] and h["released"], str(h))
         check("top bar runs from the page card to the window's right edge, window buttons at the far right, under the sidebar", h["barOnCard"] and h["buttonsAtEdge"] and h["barUnderSidebar"] and h["barBeforeToolbox"], str(h))
+        check("top bar (1.1): no seam: the card's shadow beside the bar is covered by the bar's own paint", h.get("noSeam"), str(h))
         check("motion: skein.ui.motion = off turns every Skein animation off", h["motionOff"], str(h))
 
         # ------------------------------------------------ keyboard shortcuts
