@@ -1487,6 +1487,49 @@ def main():
         check("compact (12.8): Essentials fold into the grid button; its panel lists them and selects one", r["button"] and r["tilesHidden"] and r["panel"] and r["selects"], str(r))
         check("horizontal (2, 12.8): no hover top bar; the sidebar button opens the strip with the Essentials button", r["strip"] and r["noTopbar"], str(r))
 
+        # ------------------------------------- private window (bug report 2, 6.3)
+        r = b.chrome_async("""
+          const [resolve] = arguments;
+          const normalW = Math.round(document.getElementById("sidebar-container").getBoundingClientRect().width);
+          const pw = OpenBrowserWindow({ private: true });
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          (async () => {
+            await new Promise(r => pw.addEventListener("load", r, { once: true }));
+            await pw.delayedStartupPromise;
+            await wait(1200);
+            const d = pw.document;
+            const rect = s => { const e = d.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? b : null; };
+            const sb = rect("#sidebar-container");
+            const ov = rect("#nav-bar-overflow-button");
+            const btns = [...d.querySelectorAll("#nav-bar-customization-target > .toolbarbutton-1")].map(e => e.getBoundingClientRect()).filter(b => b.width);
+            const overlaps = ov ? btns.some(b => b.left < ov.right - 1 && b.right > ov.left + 1) : false;
+            const ind = d.getElementById("skein-privacy-indicator");
+            const out = {
+              vertical: d.documentElement.hasAttribute("skein-sidebar-toolbar"),
+              width: sb && Math.round(sb.width), normalW, overlaps,
+              indicator: ind?.parentNode?.id, indicatorShown: !!rect("#skein-privacy-indicator"),
+              add: !!rect(".skein-space-add"),
+              urlbar: !!rect("#urlbar") && rect("#urlbar").right <= sb.right,
+            };
+            const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+            SkeinSpaces._openMoreMenu(pw, d.querySelector(".skein-footer-more"));
+            await wait(300);
+            const menu = d.getElementById("skein-more-menu");
+            out.endItem = !!menu?.querySelector("#skein-more-end-private");
+            out.noSpaceItems = !menu?.querySelector("#skein-more-new-space, #skein-more-home");
+            menu?.hidePopup();
+            const { SkeinFocus } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs");
+            SkeinFocus.showBar(pw);
+            await wait(400);
+            const actions = [...d.querySelectorAll("#skein-newtab-actions .skein-nta-action, #skein-newtab-actions button")].filter(n => !n.hidden).map(n => n.textContent);
+            out.actions = actions;
+            pw.close();
+            resolve(out);
+          })();
+        """)
+        check("private window (6.3): sidebar layout at the normal width, no toolbar overlap, IP warning in the footer, no space controls", r["vertical"] and abs((r["width"] or 0) - r["normalW"]) <= 2 and not r["overlaps"] and r["indicator"] == "skein-sidebar-footer" and r["indicatorShown"] and not r["add"] and r["urlbar"], str(r))
+        check("private window (6.3): End private session in the menu; new-tab actions without Home or New space", r["endItem"] and r["noSpaceItems"] and r["actions"] and not any("New space" in a or a.startswith("Home") for a in r["actions"]), str(r))
+
         # ---------------------------------- customization: agent experience
         from importlib import import_module  # noqa: F401
         seen_pending = []

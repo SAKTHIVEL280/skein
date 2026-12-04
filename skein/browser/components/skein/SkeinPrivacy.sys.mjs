@@ -118,6 +118,19 @@ export const SkeinPrivacy = {
     indicator.id = INDICATOR_ID;
     navBar.appendChild(indicator);
     this._updateIndicator(win);
+    // With the sidebar layout the toolbar row is narrow and the label would
+    // end up in the overflow menu, out of sight. It goes in the footer row
+    // instead (private windows have no spaces to show there).
+    const place = () => {
+      const footer = doc.documentElement.hasAttribute("skein-sidebar-toolbar") && doc.getElementById("skein-sidebar-footer");
+      const target = footer || navBar;
+      if (indicator.parentNode !== target) {
+        target.appendChild(indicator);
+      }
+    };
+    place();
+    win.setTimeout(place, 0);
+    new win.MutationObserver(() => win.setTimeout(place, 0)).observe(doc.documentElement, { attributes: true, attributeFilter: ["skein-sidebar-toolbar", "skein-compact"] });
   },
 
   _updateIndicator(win) {

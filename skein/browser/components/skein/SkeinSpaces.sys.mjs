@@ -1087,6 +1087,15 @@ export const SkeinSpaces = {
         checked: Services.prefs.getBoolPref("skein.ui.horizontalStrip", false),
       });
     }
+    if (isPrivate && Services.prefs.getBoolPref("browser.privatebrowsing.resetPBM.enabled", false)) {
+      sep();
+      item("skein-more-end-private", "End private session…", "chrome://browser/skin/flame.svg", () => {
+        if (Services.prompt.confirm(win, "End private session", "Close all private tabs and windows and delete their history, cookies and site data?")) {
+          const { ResetPBMPanel } = ChromeUtils.importESModule("moz-src:///browser/components/privatebrowsing/ResetPBMPanel.sys.mjs");
+          ResetPBMPanel._restartPBM(win);
+        }
+      });
+    }
     if (!isPrivate && this._windows.get(win)) {
       sep();
       item("skein-more-edit-space", `Edit “${this.activeSpace(win).name}”…`, ICON_BASE + "palette.svg", () => this.openEditor(win, this.activeSpace(win).id));

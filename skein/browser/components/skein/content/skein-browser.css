@@ -293,6 +293,38 @@ tab-group[skein-space-hidden] {
   }
 }
 
+/* Private windows (bug report 2, 6.3): one implicit space, so no "new
+ * space" button, and the private-browsing badge is an icon in the sidebar's
+ * toolbar row (the purple page and tab icons already say it). */
+:root[privatebrowsingmode] .skein-space-add {
+  display: none !important;
+}
+
+:root[skein-sidebar-toolbar] #nav-bar .private-browsing-indicator-with-label {
+  display: none !important;
+}
+
+/* The sidebar's toolbar row has no room for it (Firefox would not move it to
+ * the overflow menu cleanly): End private session is in the ∴ menu. */
+:root[skein-sidebar-toolbar] #reset-pbm-toolbar-button {
+  display: none !important;
+}
+
+#skein-sidebar-footer > #skein-privacy-indicator {
+  margin-inline: auto var(--skein-edge);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[skein-compact] #skein-sidebar-footer > #skein-privacy-indicator {
+  width: 10px;
+  height: 10px;
+  margin: 8px auto 2px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+
 /* ---------------------------------------------------------------------
  * The sidebar (vertical tabs). Top to bottom: the toolbar row, the address
  * field, the space header, Essentials, pins, tabs, media, the footer. Every
@@ -316,6 +348,9 @@ tab-group[skein-space-hidden] {
     position: relative !important;
     min-height: 0;
     max-width: 100%;
+    /* What is in the toolbar never sets the sidebar's width: buttons that do
+     * not fit go to the overflow menu (private windows add two). */
+    contain: inline-size;
     padding-block: 8px calc(var(--skein-row-h) + 14px) !important;
     padding-inline: var(--skein-edge) !important;
     background: transparent !important;

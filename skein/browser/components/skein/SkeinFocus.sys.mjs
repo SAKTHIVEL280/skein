@@ -1661,6 +1661,7 @@ export const SkeinFocus = {
    */
   _initNewTabActions(win) {
     const doc = win.document;
+    const isPrivate = win.PrivateBrowsingUtils?.isWindowPrivate(win) ?? false;
     const root = doc.documentElement;
     const mac = lazy.AppConstants.platform === "macosx";
     const k = text => (mac ? text.replace("Ctrl+Alt+", "⌃⌥").replace("Ctrl+Shift+", "⇧⌘").replace("Ctrl+", "⌘").replace("Alt+", "⌥") : text);
@@ -1677,10 +1678,10 @@ export const SkeinFocus = {
     const ICON = "chrome://browser/content/skein/icons/";
     const spaces = () => lazy.SkeinSpaces;
     const actions = [
-      { id: "home", label: "Home", icon: ICON + "house.svg", run: () => this.goHome(win), when: () => Services.prefs.getBoolPref("skein.ui.homeButton", true) },
+      { id: "home", label: "Home", icon: ICON + "house.svg", run: () => this.goHome(win), when: () => Services.prefs.getBoolPref("skein.ui.homeButton", true) && !isPrivate },
       { id: "notes", label: "Notes and tasks", keys: "Ctrl+Alt+N", icon: ICON + "notebook-pen.svg", run: () => win.SkeinNotesPanel?.toggle(true), when: () => Services.prefs.getBoolPref(PREF_NOTES, true) },
       { id: "split", label: "Split view", keys: "Ctrl+Alt+V", icon: ICON + "columns-2.svg", run: () => this.toggleSplit(win), when: () => typeof win.gBrowser.addTabSplitView === "function" },
-      { id: "space", label: "New space", icon: ICON + "layers.svg", run: () => spaces().promptNewSpace(win) },
+      { id: "space", label: "New space", icon: ICON + "layers.svg", run: () => spaces().promptNewSpace(win), when: () => !isPrivate },
       { id: "compact", label: "Compact sidebar", keys: "Ctrl+Alt+C", icon: ICON + "panel-left-close.svg", run: () => togglePref(PREF_COMPACT), when: () => Services.prefs.getBoolPref(PREF_VERTICAL, false) },
       { id: "hover", label: "Show sidebar on hover", keys: "Ctrl+Alt+B", icon: ICON + "panel-left-close.svg", run: () => togglePref(PREF_HIDE_SIDEBAR), when: () => Services.prefs.getBoolPref(PREF_VERTICAL, false) },
       { id: "private", label: "Private window", keys: "Ctrl+Shift+P", icon: ICON + "fingerprint.svg", run: () => this.togglePrivate(win) },
