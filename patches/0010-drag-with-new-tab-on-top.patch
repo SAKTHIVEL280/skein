@@ -1,5 +1,5 @@
 diff --git i/browser/components/tabbrowser/content/drag-and-drop.js w/browser/components/tabbrowser/content/drag-and-drop.js
-index 7101cb673e..b52520878f 100644
+index 7101cb673e..3aa9ff5100 100644
 --- i/browser/components/tabbrowser/content/drag-and-drop.js
 +++ w/browser/components/tabbrowser/content/drag-and-drop.js
 @@ -1337,6 +1337,10 @@
@@ -13,15 +13,24 @@ index 7101cb673e..b52520878f 100644
  
        if (isPinned && this._tabbrowserTabs.verticalMode) {
          this._tabbrowserTabs.pinnedTabsContainer.setAttribute("dragActive", "");
-@@ -1456,6 +1460,7 @@
+@@ -1456,6 +1460,16 @@
  
        if (
          !isPinned &&
++        peripheryFirst &&
++        this._tabbrowserTabs.arrowScrollbox.hasAttribute("overflowing")
++      ) {
++        // Skein: keep the scroll height while the tab is lifted out, at the
++        // end of the list rather than on the periphery above it.
++        this._tabbrowserTabs.arrowScrollbox.scrollbox.style.paddingBlockEnd =
++          rect.height + "px";
++      } else if (
++        !isPinned &&
 +        !peripheryFirst &&
          this._tabbrowserTabs.arrowScrollbox.hasAttribute("overflowing")
        ) {
          if (this._tabbrowserTabs.verticalMode) {
-@@ -1541,7 +1546,7 @@
+@@ -1541,7 +1555,7 @@
  
        // Handle the new tab button filling the space when the dragged tab
        // position becomes absolute
@@ -30,14 +39,17 @@ index 7101cb673e..b52520878f 100644
          if (this._tabbrowserTabs.verticalMode) {
            periphery.style.top = `${rect.height}px`;
          } else if (this._rtlMode) {
-@@ -2019,12 +2024,20 @@
+@@ -2019,12 +2033,23 @@
  
        // Constrain the range over which the moving tabs can move between the edge of the tabstrip and periphery.
        // Add 1 to periphery so we don't overlap it.
 +      // Skein: with the periphery above the tabs (skein.ui.newTabTop) the
-+      // range runs from below it to the end of the tab strip.
++      // range runs from below it to the end of the last tab, which may be
++      // scrolled out of view.
 +      let peripheryFirst =
 +        !this._rtlMode && periphery[screenAxis] < startScreen;
++      let lastStill = tabs.findLast(t => !movingTabsSet.has(t));
++      let stripEnd = Math.max(lastStill ? endEdge(lastStill) : 0, endScreen);
        let startBound = this._rtlMode
          ? endEdge(periphery) + 1 - startScreen
 -        : this._tabbrowserTabs[screenAxis] - startScreen;
@@ -48,8 +60,18 @@ index 7101cb673e..b52520878f 100644
          ? endEdge(this._tabbrowserTabs) - endScreen
 -        : periphery[screenAxis] - 1 - endScreen;
 +        : peripheryFirst
-+          ? endEdge(this._tabbrowserTabs) - endScreen
++          ? stripEnd - endScreen
 +          : periphery[screenAxis] - 1 - endScreen;
        translate = Math.min(Math.max(translate, startBound), endBound);
  
        // Center the tab under the cursor if the tab is not under the cursor while dragging
+@@ -2634,6 +2659,9 @@
+       );
+       periphery.style.marginBlockStart = "";
+       periphery.style.marginInlineStart = "";
++      draggedTabDocument.getElementById(
++        "tabbrowser-arrowscrollbox"
++      ).scrollbox.style.paddingBlockEnd = "";
+       periphery.style.left = "";
+       periphery.style.top = "";
+       let pinnedTabsContainer = draggedTabDocument.getElementById(

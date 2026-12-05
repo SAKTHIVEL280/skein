@@ -1342,9 +1342,9 @@ def main():
         check("focus: nothing (Spaces included) is pushed into the >> overflow menu", "skein-spaces-widget" not in r, str(r))
         b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', true)")
         time.sleep(1.2)
-        r = b.chrome("let e = document.getElementById('sidebar-container'), c = e.getBoundingClientRect(), u = gURLBar.getBoundingClientRect(); return [Math.round(e.hasAttribute('sidebar-positionend') ? c.left : c.right), u.right <= 8 || u.left >= innerWidth - 8 ? '0' : 'on screen']")
+        r = b.chrome("let e = document.getElementById('sidebar-container'), c = e.getBoundingClientRect(), u = gURLBar.getBoundingClientRect(); return [Math.round(e.hasAttribute('sidebar-positionend') ? c.left : c.right), u.right <= 8 || u.left >= innerWidth - 8 ? '0' : 'on screen', innerWidth]")
         b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', false)")
-        check("focus: show on hover slides the whole sidebar, address field included, off screen", (r[0] <= 8 or r[0] >= 1272) and r[1] == "0", str(r))
+        check("focus: show on hover slides the whole sidebar, address field included, off screen", (r[0] <= 8 or r[0] >= r[2] - 8) and r[1] == "0", str(r))
         # 12.6: the sidebar that shows on hover can be resized by its edge,
         # the way a person does it: reach the edge, slide along, drag.
         b.chrome("Services.prefs.setBoolPref('skein.focus.sidebarHidden', true)")
@@ -1552,7 +1552,9 @@ def main():
             const ids = [...m.querySelectorAll("menuitem")].filter(i => !i.hidden).map(i => i.id);
             const mx = m.screenX - window.mozInnerScreenX, my = m.screenY - window.mozInnerScreenY;
             const btn = document.querySelector(".skein-footer-more").getBoundingClientRect();
-            const out = { open: m.state === "open", ids, bottomLeft: Math.abs(mx - btn.left) < 120 && my > innerHeight / 3 && my < btn.top, at: [mx, my, btn.left, btn.top],
+            // Opens upward from the button: its bottom edge just above it.
+            const mb = my + m.getOuterScreenRect().height;
+            const out = { open: m.state === "open", ids, bottomLeft: Math.abs(mx - btn.left) < 120 && my >= 0 && mb <= btn.top + 4 && mb >= btn.top - 48, at: [mx, my, mb, btn.left, btn.top],
               oldButtons: !!document.querySelector(".skein-home-button, .skein-notes-button, .skein-shortcuts-button") };
             m.hidePopup();
             resolve(out);
@@ -1974,11 +1976,18 @@ def main():
               await wait(300);
               const order = () => [...gBrowser.tabContainer.arrowScrollbox.children].filter(e => made.includes(e) || e.localName == "tab-group" && e.label.startsWith("D-")).map(e => e.localName == "tab-group" ? e.label : e === loose1 ? "t1" : "t2");
               const drag = async (el, target, dy, dx) => {
-                const r0 = el.getBoundingClientRect(), rt = target.getBoundingClientRect();
+                const first = [...gBrowser.tabContainer.arrowScrollbox.children].find(e => made.includes(e) || (e.localName == "tab-group" && e.label.startsWith("D-")));
+                (first.localName == "tab-group" ? first.querySelector(".tab-group-label-container") : first).scrollIntoView({ block: "start" });
+                await wait(300);
+                const r0 = el.getBoundingClientRect();
                 const dt = new DataTransfer();
                 const ev = (type, node, x, y) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y, screenX: x + window.mozInnerScreenX, screenY: y + window.mozInnerScreenY }));
-                const x0 = r0.left + dx, y0 = r0.top + r0.height / 2, x = rt.left + dx, y = rt.top + dy;
+                const x0 = r0.left + dx, y0 = r0.top + r0.height / 2;
                 ev("dragstart", el, x0, y0);
+                // A dragged folder collapses, which can shift and scroll the
+                // list: aim at where the target is now, as a person would.
+                await wait(300);
+                const rt = target.getBoundingClientRect(), x = rt.left + dx, y = rt.top + dy + (y0 - r0.top);
                 for (let i = 1; i <= 10; i++) { ev("dragover", gBrowser.tabContainer, x, y0 + (y - y0) * i / 10); await wait(40); }
                 ev("drop", gBrowser.tabContainer, x, y);
                 ev("dragend", el, x, y);

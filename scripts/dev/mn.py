@@ -41,9 +41,11 @@ class Browser:
             e["MOZ_HEADLESS"] = "1"
             # Device pixels: with SKEIN_TEST_SCALE the window keeps 1280x800
             # CSS pixels, as a 1920x1200 screen at 150% would.
+            # SKEIN_TEST_SIZE=WxH (CSS pixels) tries another window size.
             scale = float(os.environ.get("SKEIN_TEST_SCALE") or 1)
-            e["MOZ_HEADLESS_WIDTH"] = str(round(1280 * scale))
-            e["MOZ_HEADLESS_HEIGHT"] = str(round(800 * scale))
+            w, h = (int(v) for v in os.environ.get("SKEIN_TEST_SIZE", "1280x800").split("x"))
+            e["MOZ_HEADLESS_WIDTH"] = str(round(w * scale))
+            e["MOZ_HEADLESS_HEIGHT"] = str(round(h * scale))
         e.update(env or {})
         self.proc = subprocess.Popen(
             [binary, "--marionette", "-remote-allow-system-access", "--no-remote", "--profile", profile, *args],
