@@ -9,7 +9,8 @@
 # title area, so this checks the Windows code paths, not how Windows looks.
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 export WINEPREFIX="${SKEIN_WINEPREFIX:-$HOME/.cache/skein-wine-prefix}"
-export WINEDLLOVERRIDES="mscoree,mshtml=;winedbg.exe=d"
+# winemenubuilder off: test copies must never land in the desktop app menu.
+export WINEDLLOVERRIDES="mscoree,mshtml=;winedbg.exe=d;winemenubuilder.exe=d"
 export WINEDEBUG="${WINEDEBUG:-err+all,fixme-all}"
 for ((i=1; i<=$#; i++)); do
   if [ "${!i}" = "--profile" ]; then j=$((i+1)); prof="${!j}"; fi
