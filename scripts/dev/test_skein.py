@@ -669,6 +669,11 @@ def main():
         """)
         check("home: the Home button opens the space's Home with tasks, note, focus and clock", h["empty"] and h["url"].endswith("/skein/empty.html") and h["cards"][:4] == ["clock", "tasks", "note", "focus"] and h["clock"] and h["reused"], str(h))
         check("home: agent widgets from widgets.json render as plain text and links; built-ins can be switched off", h["cards"][4:] == ["docs", "tokyo", "evil"] and h["evilIsText"] and h["link"] == "https://developer.mozilla.org/" and h["focusHidden"], str(h))
+        # The Home checks below measure the standard 1280x800 layout, whatever
+        # SKEIN_TEST_SIZE the run uses; a short window has its own check.
+        size0 = b.chrome("return [outerWidth, outerHeight]")
+        b.chrome("window.resizeTo(1280, 800)")
+        time.sleep(1)
         h = b.chrome("""
           const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
           const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
@@ -818,6 +823,45 @@ def main():
         """)
         check("home: widgets.json restyles Home and the built-ins (look, font, radius, analog clock, wide tasks, accent) with readable text on any tint", st and st["state"] == "ok" and h["look"] == "outline" and h["font"] == "rounded" and h["radius"] == "24px" and h["analog"] and h["tasksWide"] and h["accent"] == "#ef476f" and h["readable"], str(h))
         check("home: at most 16 widgets, none overlapping, however many a skill declares", h["count"] == 16 and h["overlaps"] == 0, str(h))
+        # A short window (853x533, a 1280x800 screen at 150%): every widget can
+        # be scrolled to, none overlap, and a visible one still drags freely.
+        b.chrome("window.resizeTo(853, 533)")
+        time.sleep(1)
+        h = b.chrome("""
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          return (async () => {
+            const { SkeinNotes } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinNotes.sys.mjs");
+            const { SkeinSpaces } = ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinSpaces.sys.mjs");
+            ChromeUtils.importESModule("moz-src:///browser/components/skein/SkeinFocus.sys.mjs").SkeinFocus.goHome(window);
+            const tab = gBrowser.selectedTab;
+            for (let i = 0; i < 40 && !tab.linkedBrowser.contentDocument?.querySelector(".card"); i++) await sleep(100);
+            await sleep(800);
+            const d = tab.linkedBrowser.contentDocument, w = d.defaultView, root = d.documentElement;
+            const boxes = () => [...d.querySelectorAll(".card")].map(c => [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight]);
+            const overlaps = () => { const cs = boxes(); let n = 0; for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) { const a = cs[i], b = cs[j]; if (a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]) n++; } return n; };
+            const out = { inner: [w.innerWidth, w.innerHeight], scrollH: root.scrollHeight, overlaps: overlaps() };
+            w.scrollTo(0, root.scrollHeight);
+            await sleep(200);
+            const last = [...d.querySelectorAll(".card")].at(-1).getBoundingClientRect();
+            out.lastVisible = last.bottom <= w.innerHeight + 1 && last.top >= 0;
+            w.scrollTo(0, 0);
+            await sleep(200);
+            const c = d.querySelectorAll(".card")[1], r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 12;
+            const o = { isDOMEventSynthesized: false };
+            w.synthesizeMouseEvent("mousemove", x, y, {}, o);
+            w.synthesizeMouseEvent("mousedown", x, y, { button: 0, clickCount: 1 }, o);
+            for (let i = 1; i <= 6; i++) { w.synthesizeMouseEvent("mousemove", x + 10 * i, y + 6 * i, { buttons: 1 }, o); await sleep(16); }
+            w.synthesizeMouseEvent("mouseup", x + 60, y + 36, { button: 0, clickCount: 1 }, o);
+            await sleep(600);
+            out.free = d.getElementById("grid").classList.contains("free");
+            out.overlapsAfter = overlaps();
+            await SkeinNotes.setLayout(SkeinSpaces.activeSpace(window).id, null);
+            return out;
+          })();
+        """)
+        b.chrome("window.resizeTo(%d, %d)" % tuple(size0))
+        time.sleep(1)
+        check("home: in a short window every widget can be scrolled to, none overlap, and one still drags freely", h["overlaps"] == 0 and h["lastVisible"] and h["free"] and h["overlapsAfter"] == 0, str(h))
         skill("homestyle", ["widgets"], widgets_json=json.dumps({"style": {"look": "neon", "css": "x"}}))
         st = status(b, "rejected")
         check("home: an unknown look or raw CSS in widgets.json is refused with the reason", st and st["state"] != "ok" and any(e.get("code") == "widgets-style" for e in st.get("errors", [])), str(st)[:300])
@@ -1283,9 +1327,9 @@ def main():
             out.skipped = !ov() && !document.body.inert;
             // A tour page that never loads cannot lock the window.
             window.SkeinWelcome.open();
-            for (let i = 0; i < 30 && !page()?.SkeinWelcomePage; i++) await sleep(100);
-            delete page().SkeinWelcomePage;
-            await sleep(5600);
+            ov().querySelector("iframe").setAttribute("src", "about:blank");
+            // The watchdog fires at 5s, then the card animates out.
+            for (let i = 0; i < 80 && ov(); i++) await sleep(100);
             out.watchdog = !ov() && !document.body.inert;
             // Never over a private window; never again in a new window.
             const priv = OpenBrowserWindow({ private: true });
