@@ -14,6 +14,6 @@ export class SkeinEdgeParent extends JSWindowActorParent {
       return;
     }
     const edge = message.data?.edge;
-    win.SkeinEdge.near(["top", "left", "right"].includes(edge) ? edge : "");
+    win.SkeinEdge.near(["top", "left", "right", "near-top", "near-left", "near-right"].includes(edge) ? edge : "");
   }
 }

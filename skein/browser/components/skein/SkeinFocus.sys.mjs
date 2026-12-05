@@ -1125,7 +1125,13 @@ export const SkeinFocus = {
     const root = doc.documentElement;
     const DWELL_MS = 120;
     const EDGE_PX = 2;
+    // See SkeinEdgeChild: on Wayland the pointer leaves "at" its last position
+    // inside, so an edge it was heading for and was close to counts as reached.
+    const APPROACH_PX = 96;
     let timer = 0;
+    let approach = "";
+    let last = null;
+    let outside = false;
     const sidebarEl = () =>
       root.hasAttribute("skein-sidebar-toolbar") ? doc.getElementById("sidebar-container") : doc.querySelector("sidebar-main");
     const sidebarHidden = () =>
@@ -1175,7 +1181,10 @@ export const SkeinFocus = {
       if (e.target !== root) {
         return;
       }
-      const edge = edgeOf(e.clientX, e.clientY);
+      const edge = edgeOf(e.clientX, e.clientY) || approach;
+      approach = "";
+      last = null;
+      outside = true;
       if (edge) {
         request(edge);
       } else {
@@ -1187,6 +1196,7 @@ export const SkeinFocus = {
       if (e.target !== root) {
         return;
       }
+      outside = false;
       if (!root.hasAttribute("skein-edge-reveal")) {
         win.clearTimeout(timer);
         return;
@@ -1201,7 +1211,16 @@ export const SkeinFocus = {
     });
     // Over the chrome (the strips the bars leave, the gaps around the page).
     root.addEventListener("mousemove", e => {
-      const edge = edgeOf(e.clientX, e.clientY);
+      const { clientX: x, clientY: y } = e;
+      if (last) {
+        approach =
+          y < last.y && y <= APPROACH_PX ? "top"
+          : x < last.x && x <= APPROACH_PX ? "left"
+          : x > last.x && x >= win.innerWidth - APPROACH_PX ? "right"
+          : "";
+      }
+      last = { x, y };
+      const edge = edgeOf(x, y);
       if (edge && !e.target.closest?.("#skein-topbar, #sidebar-container, sidebar-main")) {
         request(edge);
       } else if (!edge && timer && !root.hasAttribute("skein-edge-reveal")) {
@@ -1212,6 +1231,16 @@ export const SkeinFocus = {
     win.SkeinEdge = {
       // From SkeinEdgeChild: the pointer is near (or left) an edge over the page.
       near(edge) {
+        // The page's own "pointer left" arrives after the window's: ignore it.
+        if (outside) {
+          return;
+        }
+        if (edge.startsWith("near-")) {
+          approach = edge.slice(5);
+          last = null;
+          return;
+        }
+        approach = "";
         if (edge) {
           request(edge);
           return;

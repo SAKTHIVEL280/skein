@@ -8,9 +8,15 @@
  * Only a change of zone is sent; nothing about the page is.
  */
 const ZONE_PX = 6;
+// Heading for an edge and this close to it: if the pointer then leaves the
+// window, it left through that edge. Wayland reports a leave at the last
+// position seen inside, which after a quick flick is well short of the edge.
+const APPROACH_PX = 96;
 
 export class SkeinEdgeChild extends JSWindowActorChild {
   #edge = "";
+  #x = -1;
+  #y = -1;
 
   handleEvent(event) {
     // mouseout only counts when the pointer leaves the page altogether.
@@ -20,13 +26,22 @@ export class SkeinEdgeChild extends JSWindowActorChild {
     let edge = "";
     if (event.type === "mousemove" && !event.buttons && this.#watching()) {
       const win = this.contentWindow;
-      if (event.clientY <= ZONE_PX) {
+      const { clientX: x, clientY: y } = event;
+      if (y <= ZONE_PX) {
         edge = "top";
-      } else if (event.clientX <= ZONE_PX) {
+      } else if (x <= ZONE_PX) {
         edge = "left";
-      } else if (event.clientX >= win.innerWidth - ZONE_PX) {
+      } else if (x >= win.innerWidth - ZONE_PX) {
         edge = "right";
+      } else if (this.#y >= 0 && y < this.#y && y <= APPROACH_PX) {
+        edge = "near-top";
+      } else if (this.#x >= 0 && x < this.#x && x <= APPROACH_PX) {
+        edge = "near-left";
+      } else if (this.#x >= 0 && x > this.#x && x >= win.innerWidth - APPROACH_PX) {
+        edge = "near-right";
       }
+      this.#x = x;
+      this.#y = y;
     }
     if (edge !== this.#edge) {
       this.#edge = edge;

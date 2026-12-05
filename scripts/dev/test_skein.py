@@ -1436,6 +1436,25 @@ def main():
           })();
         """, [g["w0"]])
         r.update({"revealedAtEdge": g["onScreen"], "gripShown": g["shown"], "heldDuring": held, "end": end, "staysAfterRelease": stays, "tucksWhenAway": tucks})
+        # Wayland reports a window leave at the last position seen inside, which
+        # after a quick flick is well short of the top: heading up and leaving
+        # near it still reveals the top bar; leaving on the way down does not.
+        b.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab('data:text/html,<body>page</body>')")
+        time.sleep(1.5)
+        tops = {}
+        for name, x, y0, y1 in [("page", W // 2, 500, 60), ("sidebar", 120, 500, 40), ("down", W // 2, 200, 300)]:
+            b.chrome("document.getElementById('skein-topbar').removeAttribute('revealed'); document.documentElement.removeAttribute('skein-edge-reveal')")
+            pointer({"type": "pointerMove", "x": x, "y": y0, "duration": 0}, {"type": "pointerMove", "x": x, "y": y1, "duration": 150})
+            time.sleep(0.2)
+            b.chrome("document.documentElement.dispatchEvent(new MouseEvent('mouseleave', { clientX: arguments[0], clientY: arguments[1] }))", [x, y1])
+            time.sleep(0.5)
+            tops[name] = b.chrome("return document.getElementById('skein-topbar').getBoundingClientRect().top > -2")
+            b.chrome("document.documentElement.dispatchEvent(new MouseEvent('mouseenter', { clientX: arguments[0], clientY: 500 }))", [x])
+            pointer({"type": "pointerMove", "x": x, "y": 500, "duration": 0})
+            time.sleep(0.5)
+        b.cmd("WebDriver:ReleaseActions", {})
+        b.chrome("gBrowser.removeTab(gBrowser.selectedTab)")
+        check("top bar: a quick flick out through the top reveals it, from over the page or the sidebar; leaving on the way down does not", tops["page"] and tops["sidebar"] and not tops["down"], str(tops))
         check("show on hover (12.6): reaching the edge reveals it, its inner edge resizes it (either side); it stays out while dragged and after release, then tucks away; contents fit; double-click resets; no grip in compact", r.get("revealedAtEdge") and r.get("staysAfterRelease") and r.get("tucksWhenAway") and r.get("fits") and r.get("gripShown") and abs(r.get("grew", 0) - 60) <= 2 and r.get("heldDuring") and r.get("released") and r.get("reset") and r.get("noGripInCompact"), str(r))
         # 12.1, 1.2, 5 in every layout: Downloads reachable, the top bar's
         # sidebar button only while the sidebar is hidden, the ∴ menu icon.
